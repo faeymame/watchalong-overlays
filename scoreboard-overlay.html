@@ -1,0 +1,556 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>PRISM Soccer Scoreboard & Ticker Overlay</title>
+  <style>
+    :root {
+      --home-color: #d90429;
+      --away-color: #023e8a;
+      --bg-dark: rgba(11, 15, 25, 0.92);
+      --accent: #00f5d4;
+      --gold: #ffd166;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: transparent !important;
+      overflow: hidden;
+      color: #ffffff;
+    }
+
+    /* ================= OVERLAY DISPLAY VIEW ================= */
+    #overlay-view {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      pointer-events: none;
+    }
+
+    /* Broadcast Scorebug */
+    .scorebug-wrap {
+      position: absolute;
+      top: 24px;
+      left: 24px;
+      display: inline-flex;
+      align-items: stretch;
+      border-radius: 8px;
+      overflow: hidden;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      background: var(--bg-dark);
+    }
+
+    .comp-badge {
+      background: linear-gradient(180deg, #1e293b 0%, #0f172a 100%);
+      color: var(--accent);
+      font-weight: 800;
+      font-size: 13px;
+      letter-spacing: 1px;
+      padding: 0 10px;
+      display: flex;
+      align-items: center;
+      text-transform: uppercase;
+      border-right: 1px solid rgba(255, 255, 255, 0.12);
+    }
+
+    .team-block {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 14px;
+      font-weight: 800;
+      font-size: 18px;
+      letter-spacing: 0.5px;
+      position: relative;
+    }
+
+    .team-swatch {
+      width: 6px;
+      height: 24px;
+      border-radius: 3px;
+    }
+
+    .red-card-dot {
+      width: 9px;
+      height: 13px;
+      background: #ef233c;
+      border-radius: 2px;
+      display: none;
+      box-shadow: 0 0 6px rgba(239, 35, 60, 0.8);
+    }
+
+    .score-box {
+      background: #ffffff;
+      color: #0b0f19;
+      font-weight: 900;
+      font-size: 20px;
+      padding: 8px 14px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .clock-box {
+      background: #0f172a;
+      color: var(--gold);
+      font-weight: 800;
+      font-size: 17px;
+      padding: 8px 14px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      border-left: 1px solid rgba(255, 255, 255, 0.14);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .added-time {
+      background: #ef233c;
+      color: #ffffff;
+      font-size: 12px;
+      font-weight: 800;
+      padding: 2px 6px;
+      border-radius: 4px;
+      display: none;
+    }
+
+    /* Goal Flash Banner */
+    .goal-banner {
+      position: absolute;
+      top: 84px;
+      left: 24px;
+      background: linear-gradient(90deg, #00f5d4 0%, #00bbf9 100%);
+      color: #071018;
+      font-weight: 900;
+      font-size: 18px;
+      letter-spacing: 1.5px;
+      padding: 8px 20px;
+      border-radius: 6px;
+      box-shadow: 0 8px 20px rgba(0, 245, 212, 0.4);
+      transform: translateY(-15px);
+      opacity: 0;
+      transition: all 0.35s ease;
+      text-transform: uppercase;
+    }
+
+    .goal-banner.show {
+      transform: translateY(0);
+      opacity: 1;
+    }
+
+    /* Bottom Scrolling News Ticker */
+    .ticker-bar {
+      position: absolute;
+      bottom: 18px;
+      left: 24px;
+      right: 24px;
+      height: 40px;
+      background: var(--bg-dark);
+      border-radius: 6px;
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      display: flex;
+      align-items: center;
+      overflow: hidden;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.5);
+    }
+
+    .ticker-label {
+      background: #ef233c;
+      color: #ffffff;
+      font-weight: 900;
+      font-size: 13px;
+      letter-spacing: 1px;
+      padding: 0 14px;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      white-space: nowrap;
+      z-index: 2;
+      text-transform: uppercase;
+    }
+
+    .ticker-track {
+      flex: 1;
+      overflow: hidden;
+      white-space: nowrap;
+      position: relative;
+    }
+
+    .ticker-text {
+      display: inline-block;
+      padding-left: 100%;
+      font-size: 15px;
+      font-weight: 600;
+      color: #f8fafc;
+      animation: scrollTicker 22s linear infinite;
+    }
+
+    @keyframes scrollTicker {
+      0% { transform: translateX(0); }
+      100% { transform: translateX(-100%); }
+    }
+
+    /* ================= CONTROLLER VIEW (?control=1) ================= */
+    #control-view {
+      display: none;
+      width: 100%;
+      height: 100%;
+      background: #0f172a;
+      overflow-y: auto;
+      padding: 16px;
+    }
+
+    .ctrl-card {
+      max-width: 520px;
+      margin: 0 auto 14px auto;
+      background: #1e293b;
+      border: 1px solid #334155;
+      border-radius: 10px;
+      padding: 14px;
+    }
+
+    .ctrl-card h2 {
+      font-size: 15px;
+      color: var(--accent);
+      margin-bottom: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+    }
+
+    .row {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 10px;
+      flex-wrap: wrap;
+    }
+
+    input[type="text"], input[type="number"] {
+      flex: 1;
+      min-width: 70px;
+      padding: 10px;
+      border-radius: 6px;
+      border: 1px solid #475569;
+      background: #0f172a;
+      color: #fff;
+      font-size: 14px;
+    }
+
+    input[type="color"] {
+      width: 44px;
+      height: 40px;
+      border: none;
+      background: none;
+      cursor: pointer;
+    }
+
+    button {
+      padding: 10px 14px;
+      border: none;
+      border-radius: 6px;
+      font-weight: 700;
+      font-size: 14px;
+      cursor: pointer;
+      background: #334155;
+      color: #fff;
+    }
+
+    button.primary { background: #00b4d8; color: #041014; }
+    button.goal { background: #10b981; color: #041014; }
+    button.danger { background: #ef233c; color: #fff; }
+    .status-note { font-size: 12px; color: #94a3b8; margin-top: 6px; }
+  </style>
+</head>
+<body>
+
+  <!-- OVERLAY DISPLAY -->
+  <div id="overlay-view">
+    <div class="scorebug-wrap">
+      <div class="comp-badge" id="ui-comp">LIVE</div>
+
+      <div class="team-block">
+        <span class="team-swatch" id="ui-home-swatch"></span>
+        <span id="ui-home-name">HOME</span>
+        <span class="red-card-dot" id="ui-home-red"></span>
+      </div>
+
+      <div class="score-box">
+        <span id="ui-home-score">0</span>
+        <span>-</span>
+        <span id="ui-away-score">0</span>
+      </div>
+
+      <div class="team-block">
+        <span class="red-card-dot" id="ui-away-red"></span>
+        <span id="ui-away-name">AWAY</span>
+        <span class="team-swatch" id="ui-away-swatch"></span>
+      </div>
+
+      <div class="clock-box">
+        <span id="ui-clock">00:00</span>
+        <span class="added-time" id="ui-added">+0</span>
+      </div>
+    </div>
+
+    <div class="goal-banner" id="ui-goal-banner">GOAL!</div>
+
+    <div class="ticker-bar" id="ui-ticker-bar">
+      <div class="ticker-label" id="ui-ticker-tag">MATCHDAY</div>
+      <div class="ticker-track">
+        <div class="ticker-text" id="ui-ticker-text">
+          WELCOME TO THE LIVE WATCHALONG! DROP YOUR SCORE PREDICTIONS IN THE CHAT &bull; LIKE AND SUBSCRIBE FOR LIVE MATCH REACTIONS!
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- REMOTE CONTROLLER (?control=1) -->
+  <div id="control-view">
+    <div class="ctrl-card">
+      <h2>1. Sync Room ID (Match in PRISM URL)</h2>
+      <div class="row">
+        <input type="text" id="in-room" placeholder="e.g. samwatchalong99" />
+        <button class="primary" onclick="connectRoom()">Connect</button>
+      </div>
+      <div class="status-note" id="sync-status">Tip: Add ?room=samwatchalong99 to your PRISM Web Widget URL.</div>
+    </div>
+
+    <div class="ctrl-card">
+      <h2>2. Teams & Score</h2>
+      <div class="row">
+        <input type="text" id="in-comp" value="LIVE" placeholder="Badge (EPL/UCL)" />
+        <input type="text" id="in-home" value="ARS" maxlength="5" />
+        <input type="color" id="in-hcolor" value="#d90429" />
+        <input type="text" id="in-away" value="CHE" maxlength="5" />
+        <input type="color" id="in-acolor" value="#023e8a" />
+      </div>
+      <div class="row">
+        <button class="goal" onclick="scoreGoal('home', 1)">+1 Home Goal</button>
+        <button onclick="scoreGoal('home', -1)">-1</button>
+        <button class="goal" onclick="scoreGoal('away', 1)">+1 Away Goal</button>
+        <button onclick="scoreGoal('away', -1)">-1</button>
+      </div>
+      <div class="row">
+        <button class="danger" onclick="toggleRed('home')">Toggle Home Red Card</button>
+        <button class="danger" onclick="toggleRed('away')">Toggle Away Red Card</button>
+      </div>
+    </div>
+
+    <div class="ctrl-card">
+      <h2>3. Match Clock & Stoppage</h2>
+      <div class="row">
+        <button class="primary" onclick="clockAction('start')">Start / Resume</button>
+        <button onclick="clockAction('pause')">Pause</button>
+        <button onclick="clockAction('ht')">2nd Half (45:00)</button>
+        <button class="danger" onclick="clockAction('reset')">Reset 00:00</button>
+      </div>
+      <div class="row">
+        <input type="number" id="in-min" placeholder="Set Min (e.g. 67)" />
+        <button onclick="setCustomMinute()">Set Minute</button>
+        <input type="number" id="in-added" value="0" min="0" max="15" />
+        <button onclick="pushState()">Set +Added</button>
+      </div>
+    </div>
+
+    <div class="ctrl-card">
+      <h2>4. Scrolling News Ticker</h2>
+      <div class="row">
+        <input type="text" id="in-tag" value="MATCHDAY" />
+        <input type="text" id="in-ticker" value="WELCOME TO THE LIVE WATCHALONG! DROP YOUR PREDICTIONS IN THE CHAT!" />
+      </div>
+      <div class="row">
+        <button class="primary" onclick="pushState()">Update Overlay Now</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const params = new URLSearchParams(window.location.search);
+    const isControl = params.get('control') === '1';
+
+    let state = {
+      comp: params.get('comp') || 'LIVE',
+      home: params.get('home') || 'HOME',
+      away: params.get('away') || 'AWAY',
+      hcolor: params.get('hcolor') || '#d90429',
+      acolor: params.get('acolor') || '#023e8a',
+      hscore: parseInt(params.get('hscore') || '0', 10),
+      ascore: parseInt(params.get('ascore') || '0', 10),
+      hred: false,
+      ared: false,
+      elapsedSec: parseInt(params.get('min') || '0', 10) * 60,
+      running: params.get('kickoff') === '1',
+      lastTickEpoch: Date.now(),
+      added: 0,
+      tag: params.get('tag') || 'MATCHDAY',
+      ticker: params.get('ticker') || 'WELCOME TO THE LIVE WATCHALONG! DROP YOUR SCORE PREDICTIONS IN THE CHAT • SUBSCRIBE FOR LIVE REACTIONS!',
+      goalFlash: ''
+    };
+
+    let room = params.get('room') || '';
+    let eventSource = null;
+
+    if (isControl) {
+      document.getElementById('overlay-view').style.display = 'none';
+      document.getElementById('control-view').style.display = 'block';
+      document.getElementById('in-room').value = room;
+    }
+
+    function getCurrentSeconds() {
+      if (!state.running) return state.elapsedSec;
+      const delta = Math.floor((Date.now() - state.lastTickEpoch) / 1000);
+      return Math.max(0, state.elapsedSec + delta);
+    }
+
+    function formatClock(totalSec) {
+      const m = Math.floor(totalSec / 60);
+      const s = totalSec % 60;
+      return String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
+    }
+
+    function renderOverlay() {
+      document.getElementById('ui-comp').textContent = state.comp;
+      document.getElementById('ui-home-name').textContent = state.home;
+      document.getElementById('ui-away-name').textContent = state.away;
+      document.getElementById('ui-home-swatch').style.background = state.hcolor;
+      document.getElementById('ui-away-swatch').style.background = state.acolor;
+      document.getElementById('ui-home-score').textContent = state.hscore;
+      document.getElementById('ui-away-score').textContent = state.ascore;
+      document.getElementById('ui-home-red').style.display = state.hred ? 'inline-block' : 'none';
+      document.getElementById('ui-away-red').style.display = state.ared ? 'inline-block' : 'none';
+
+      const addedEl = document.getElementById('ui-added');
+      if (state.added > 0) {
+        addedEl.style.display = 'inline-block';
+        addedEl.textContent = '+' + state.added;
+      } else {
+        addedEl.style.display = 'none';
+      }
+
+      document.getElementById('ui-ticker-tag').textContent = state.tag;
+      const tickerEl = document.getElementById('ui-ticker-text');
+      if (tickerEl.textContent !== state.ticker) {
+        tickerEl.textContent = state.ticker;
+      }
+
+      if (state.goalFlash) {
+        const banner = document.getElementById('ui-goal-banner');
+        banner.textContent = 'GOAL! ' + state.goalFlash;
+        banner.classList.add('show');
+        clearTimeout(window._goalTimer);
+        window._goalTimer = setTimeout(() => banner.classList.remove('show'), 5000);
+        state.goalFlash = '';
+      }
+    }
+
+    setInterval(() => {
+      if (!isControl) {
+        document.getElementById('ui-clock').textContent = formatClock(getCurrentSeconds());
+      }
+    }, 500);
+
+    // Cloud Relay Sync via ntfy.sh so PRISM WebView receives updates from another phone
+    function subscribeRoom(roomName) {
+      if (!roomName) return;
+      if (eventSource) eventSource.close();
+      const topic = 'prism_soccer_' + roomName.replace(/[^a-zA-Z0-9_-]/g, '');
+      eventSource = new EventSource(`https://ntfy.sh/${topic}/sse`);
+      eventSource.onmessage = (e) => {
+        try {
+          const payload = JSON.parse(e.data);
+          if (payload && payload.message) {
+            const incoming = JSON.parse(payload.message);
+            state = { ...state, ...incoming };
+            if (!isControl) renderOverlay();
+          }
+        } catch (err) {}
+      };
+    }
+
+    function connectRoom() {
+      room = document.getElementById('in-room').value.trim();
+      if (!room) return;
+      document.getElementById('sync-status').textContent = 'Connected to room: ' + room;
+      pushState();
+    }
+
+    async function pushState() {
+      if (isControl) {
+        state.comp = document.getElementById('in-comp').value || 'LIVE';
+        state.home = document.getElementById('in-home').value || 'HOME';
+        state.away = document.getElementById('in-away').value || 'AWAY';
+        state.hcolor = document.getElementById('in-hcolor').value;
+        state.acolor = document.getElementById('in-acolor').value;
+        state.added = parseInt(document.getElementById('in-added').value || '0', 10);
+        state.tag = document.getElementById('in-tag').value || 'MATCHDAY';
+        state.ticker = document.getElementById('in-ticker').value || '';
+      }
+      if (!room) return;
+      const topic = 'prism_soccer_' + room.replace(/[^a-zA-Z0-9_-]/g, '');
+      await fetch(`https://ntfy.sh/${topic}`, {
+        method: 'POST',
+        body: JSON.stringify(state)
+      });
+      state.goalFlash = '';
+    }
+
+    function scoreGoal(side, delta) {
+      if (side === 'home') {
+        state.hscore = Math.max(0, state.hscore + delta);
+        if (delta > 0) state.goalFlash = state.home + ' SCORES!';
+      } else {
+        state.ascore = Math.max(0, state.ascore + delta);
+        if (delta > 0) state.goalFlash = state.away + ' SCORES!';
+      }
+      pushState();
+    }
+
+    function toggleRed(side) {
+      if (side === 'home') state.hred = !state.hred;
+      else state.ared = !state.ared;
+      pushState();
+    }
+
+    function clockAction(action) {
+      const nowSec = getCurrentSeconds();
+      if (action === 'start') {
+        state.elapsedSec = nowSec;
+        state.lastTickEpoch = Date.now();
+        state.running = true;
+      } else if (action === 'pause') {
+        state.elapsedSec = nowSec;
+        state.running = false;
+      } else if (action === 'ht') {
+        state.elapsedSec = 45 * 60;
+        state.lastTickEpoch = Date.now();
+        state.running = true;
+      } else if (action === 'reset') {
+        state.elapsedSec = 0;
+        state.lastTickEpoch = Date.now();
+        state.running = false;
+        state.added = 0;
+        document.getElementById('in-added').value = 0;
+      }
+      pushState();
+    }
+
+    function setCustomMinute() {
+      const m = parseInt(document.getElementById('in-min').value || '0', 10);
+      state.elapsedSec = Math.max(0, m * 60);
+      state.lastTickEpoch = Date.now();
+      pushState();
+    }
+
+    renderOverlay();
+    if (room) subscribeRoom(room);
+  </script>
+</body>
+</html>

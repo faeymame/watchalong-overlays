@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>PRISM Soccer Broadcast Studio Frame</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    html, body {
+      width: 100vw;
+      height: 100vh;
+      background: transparent !important;
+      overflow: hidden;
+      pointer-events: none;
+    }
+
+    /* Optional solid stadium studio mode via ?solid=1 */
+    body.solid-bg {
+      background:
+        radial-gradient(circle at 20% 15%, rgba(0, 245, 212, 0.18), transparent 40%),
+        radial-gradient(circle at 80% 20%, rgba(16, 185, 129, 0.22), transparent 45%),
+        linear-gradient(160deg, #06131c 0%, #09261d 52%, #050b14 100%) !important;
+    }
+
+    .studio-frame {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      /* Subtle stadium edge vignette so overlays pop without blocking your face */
+      box-shadow: inset 0 0 95px rgba(4, 12, 22, 0.78);
+    }
+
+    /* Tactical Pitch Border Lines */
+    .pitch-border {
+      position: absolute;
+      inset: 12px;
+      border: 1.5px solid rgba(255, 255, 255, 0.22);
+      border-radius: 14px;
+    }
+
+    /* Corner Arcs (like football pitch corner flags) */
+    .corner {
+      position: absolute;
+      width: 26px;
+      height: 26px;
+      border: 2px solid rgba(0, 245, 212, 0.55);
+    }
+    .corner.tl { top: 12px; left: 12px; border-right: none; border-bottom: none; border-top-left-radius: 14px; }
+    .corner.tr { top: 12px; right: 12px; border-left: none; border-bottom: none; border-top-right-radius: 14px; }
+    .corner.bl { bottom: 12px; left: 12px; border-right: none; border-top: none; border-bottom-left-radius: 14px; }
+    .corner.br { bottom: 12px; right: 12px; border-left: none; border-top: none; border-bottom-right-radius: 14px; }
+
+    /* Top-Right Live Watchalong Pill */
+    .live-pill {
+      position: absolute;
+      top: 24px;
+      right: 24px;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      background: rgba(11, 15, 25, 0.88);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      padding: 7px 14px;
+      border-radius: 999px;
+      color: #ffffff;
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 1px;
+      text-transform: uppercase;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45);
+    }
+
+    .pulse-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: #ef233c;
+      box-shadow: 0 0 10px #ef233c;
+      animation: pulse 1.4s infinite ease-in-out;
+    }
+
+    @keyframes pulse {
+      0%, 100% { transform: scale(0.95); opacity: 1; }
+      50% { transform: scale(1.3); opacity: 0.55; }
+    }
+
+    /* Subtle Stadium Floodlight Particles */
+    .bokeh {
+      position: absolute;
+      border-radius: 50%;
+      background: radial-gradient(circle, rgba(0, 245, 212, 0.25) 0%, transparent 70%);
+      filter: blur(8px);
+      animation: floatLight 9s infinite alternate ease-in-out;
+    }
+
+    .b1 { width: 160px; height: 160px; top: -40px; left: 30%; }
+    .b2 { width: 200px; height: 200px; bottom: -50px; right: 15%; animation-delay: 2.5s; }
+
+    @keyframes floatLight {
+      0% { transform: translateY(0) scale(1); opacity: 0.45; }
+      100% { transform: translateY(14px) scale(1.12); opacity: 0.75; }
+    }
+
+    /* Subtle Pitch Center Circle Watermark (visible in solid mode or faint in frame mode) */
+    .pitch-circle {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 210px;
+      height: 210px;
+      transform: translate(-50%, -50%);
+      border: 1.5px solid rgba(255, 255, 255, 0.08);
+      border-radius: 50%;
+    }
+  </style>
+</head>
+<body>
+  <div class="studio-frame">
+    <div class="bokeh b1"></div>
+    <div class="bokeh b2"></div>
+    <div class="pitch-border"></div>
+    <div class="pitch-circle"></div>
+    <div class="corner tl"></div>
+    <div class="corner tr"></div>
+    <div class="corner bl"></div>
+    <div class="corner br"></div>
+
+    <div class="live-pill">
+      <span class="pulse-dot"></span>
+      <span id="badge-text">LIVE WATCHALONG</span>
+    </div>
+  </div>
+
+  <script>
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('solid') === '1') {
+      document.body.classList.add('solid-bg');
+    }
+    const label = params.get('label');
+    if (label) {
+      document.getElementById('badge-text').textContent = label;
+    }
+  </script>
+</body>
+</html>
