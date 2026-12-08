@@ -1,0 +1,1045 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Sam On The Mic — Debate & Tactical Overlay Pack</title>
+  <style>
+    :root {
+      --side-a-color: #d90429;
+      --side-b-color: #00509d;
+      --panel-bg: rgba(9, 13, 22, 0.94);
+      --panel-border: rgba(255, 255, 255, 0.22);
+      --accent: #00f5d4;
+      --gold: #ffd166;
+      --danger: #ef233c;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: transparent !important;
+      overflow: hidden;
+      color: #ffffff;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    /* =====================================================================
+       1. BROADCAST OVERLAY CANVAS (PRISM LIVE STUDIO VIEW)
+       ===================================================================== */
+    #overlay-stage {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      pointer-events: none;
+      overflow: hidden;
+    }
+
+    /* TOP DYNAMIC TOPIC HEADER */
+    .topic-header-wrap {
+      position: absolute;
+      top: 18px;
+      left: 18px;
+      right: 18px;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 6px;
+      z-index: 25;
+    }
+
+    .brand-strip {
+      display: inline-flex;
+      align-items: center;
+      background: var(--panel-bg);
+      border: 1.5px solid var(--panel-border);
+      border-radius: 6px;
+      overflow: hidden;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.7);
+    }
+
+    .brand-name {
+      background: linear-gradient(90deg, #00f5d4 0%, #00bbf9 100%);
+      color: #06131c;
+      font-size: 13px;
+      font-weight: 900;
+      letter-spacing: 1.1px;
+      padding: 5px 12px;
+      text-transform: uppercase;
+    }
+
+    .episode-tag {
+      padding: 5px 12px;
+      font-size: 13px;
+      font-weight: 800;
+      letter-spacing: 0.8px;
+      color: var(--gold);
+      text-transform: uppercase;
+    }
+
+    .topic-box {
+      max-width: min(94vw, 860px);
+      background: var(--panel-bg);
+      border-left: 6px solid var(--accent);
+      border-top: 1.5px solid var(--panel-border);
+      border-right: 1.5px solid var(--panel-border);
+      border-bottom: 1.5px solid var(--panel-border);
+      border-radius: 0 10px 10px 0;
+      padding: 10px 18px;
+      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.78);
+    }
+
+    .topic-title {
+      font-size: clamp(18px, 2.5vw, 26px);
+      font-weight: 900;
+      line-height: 1.2;
+      letter-spacing: 0.3px;
+      color: #ffffff;
+      text-shadow: 0 2px 6px rgba(0, 0, 0, 0.9);
+      text-transform: uppercase;
+    }
+
+    .topic-subtitle {
+      font-size: 14px;
+      font-weight: 700;
+      color: #cbd5e1;
+      margin-top: 3px;
+    }
+
+    /* LEFT SIDE CHAPTER TRACKER */
+    .chapter-panel {
+      position: absolute;
+      top: 142px;
+      left: 18px;
+      width: min(44vw, 310px);
+      background: var(--panel-bg);
+      border: 2px solid var(--panel-border);
+      border-radius: 10px;
+      overflow: hidden;
+      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.78);
+      z-index: 20;
+    }
+
+    .panel-head {
+      background: #111827;
+      padding: 8px 13px;
+      font-size: 13px;
+      font-weight: 900;
+      letter-spacing: 1px;
+      color: var(--accent);
+      text-transform: uppercase;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1.5px solid rgba(255, 255, 255, 0.16);
+    }
+
+    .chapter-list {
+      padding: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .chapter-item {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      padding: 7px 10px;
+      border-radius: 7px;
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      font-size: 14px;
+      font-weight: 800;
+      color: #cbd5e1;
+      transition: all 0.25s ease;
+    }
+
+    .chapter-item.done {
+      opacity: 0.52;
+      text-decoration: line-through;
+    }
+
+    .chapter-item.active {
+      background: linear-gradient(90deg, rgba(0, 245, 212, 0.22) 0%, rgba(15, 23, 42, 0.95) 100%);
+      border: 1.5px solid var(--accent);
+      color: #ffffff;
+      transform: translateX(3px);
+      box-shadow: 0 4px 14px rgba(0, 245, 212, 0.25);
+    }
+
+    .chap-num {
+      min-width: 22px;
+      height: 22px;
+      border-radius: 5px;
+      background: rgba(255, 255, 255, 0.12);
+      color: var(--gold);
+      font-size: 12px;
+      font-weight: 900;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .chapter-item.active .chap-num {
+      background: var(--accent);
+      color: #06131c;
+    }
+
+    /* RIGHT SIDE TWO-SIDED COMPARISON STAT BOARD */
+    .comp-board {
+      position: absolute;
+      top: 142px;
+      right: 18px;
+      width: min(48vw, 370px);
+      background: var(--panel-bg);
+      border: 2px solid var(--panel-border);
+      border-radius: 10px;
+      overflow: hidden;
+      box-shadow: 0 10px 28px rgba(0, 0, 0, 0.82);
+      z-index: 20;
+    }
+
+    .comp-versus-head {
+      display: grid;
+      grid-template-columns: 1fr auto 1fr;
+      align-items: center;
+      background: #111827;
+      border-bottom: 2px solid rgba(255, 255, 255, 0.16);
+    }
+
+    .side-box {
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+    }
+
+    .side-box.left {
+      border-top: 5px solid var(--side-a-color);
+      text-align: left;
+    }
+
+    .side-box.right {
+      border-top: 5px solid var(--side-b-color);
+      text-align: right;
+    }
+
+    .side-title {
+      font-size: 17px;
+      font-weight: 900;
+      letter-spacing: 0.4px;
+      color: #ffffff;
+      text-transform: uppercase;
+    }
+
+    .side-sub {
+      font-size: 11.5px;
+      font-weight: 700;
+      color: #94a3b8;
+      margin-top: 1px;
+    }
+
+    .vs-badge {
+      background: #1e293b;
+      color: var(--gold);
+      border: 1.5px solid rgba(255, 255, 255, 0.2);
+      font-size: 12px;
+      font-weight: 900;
+      padding: 4px 7px;
+      border-radius: 6px;
+    }
+
+    .stat-rows {
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+
+    .stat-item {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .stat-numbers {
+      display: grid;
+      grid-template-columns: 64px 1fr 64px;
+      align-items: center;
+      font-size: 15px;
+      font-weight: 900;
+    }
+
+    .stat-val-a {
+      text-align: left;
+      color: #ffffff;
+    }
+
+    .stat-label {
+      text-align: center;
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 0.7px;
+      color: #cbd5e1;
+      text-transform: uppercase;
+    }
+
+    .stat-val-b {
+      text-align: right;
+      color: #ffffff;
+    }
+
+    .stat-bar-track {
+      width: 100%;
+      height: 7px;
+      background: rgba(255, 255, 255, 0.14);
+      border-radius: 999px;
+      overflow: hidden;
+      display: flex;
+    }
+
+    .stat-fill-a {
+      height: 100%;
+      background: var(--side-a-color);
+      transition: width 0.35s ease;
+    }
+
+    .stat-fill-b {
+      height: 100%;
+      background: var(--side-b-color);
+      transition: width 0.35s ease;
+    }
+
+    .comp-verdict-bar {
+      background: rgba(0, 245, 212, 0.12);
+      border-top: 1px solid rgba(0, 245, 212, 0.35);
+      padding: 7px 12px;
+      text-align: center;
+      font-size: 13px;
+      font-weight: 900;
+      color: var(--accent);
+      letter-spacing: 0.6px;
+      text-transform: uppercase;
+    }
+
+    /* BOTTOM SCROLLING DEBATE TICKER */
+    .ticker-wrap {
+      position: absolute;
+      bottom: 14px;
+      left: 18px;
+      right: 18px;
+      height: 44px;
+      background: var(--panel-bg);
+      border: 2px solid var(--panel-border);
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      overflow: hidden;
+      box-shadow: 0 8px 22px rgba(0, 0, 0, 0.8);
+      z-index: 25;
+    }
+
+    .ticker-tag {
+      background: var(--danger);
+      color: #ffffff;
+      font-size: 14px;
+      font-weight: 900;
+      letter-spacing: 1px;
+      padding: 0 15px;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      white-space: nowrap;
+      text-transform: uppercase;
+      z-index: 2;
+    }
+
+    .ticker-viewport {
+      flex: 1;
+      overflow: hidden;
+      white-space: nowrap;
+    }
+
+    .ticker-marquee {
+      display: inline-block;
+      padding-left: 100%;
+      font-size: 17px;
+      font-weight: 800;
+      color: #ffffff;
+      text-shadow: 0 2px 4px rgba(0, 0, 0, 0.9);
+      animation: marqueeRun 24s linear infinite;
+    }
+
+    @keyframes marqueeRun {
+      0% { transform: translateX(0); }
+      100% { transform: translateX(-100%); }
+    }
+
+    /* =====================================================================
+       2. REMOTE BROWSER CONTROLLER (?control=1)
+       ===================================================================== */
+    #controller-stage {
+      display: none;
+      width: 100%;
+      height: 100%;
+      background: #0b1120;
+      overflow-y: auto;
+      padding: 14px;
+      color: #f8fafc;
+    }
+
+    .ctrl-wrap {
+      max-width: 740px;
+      margin: 0 auto 42px auto;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .sync-banner {
+      background: #1e293b;
+      border: 1px solid #38bdf8;
+      border-radius: 10px;
+      padding: 12px;
+    }
+
+    .ctrl-section {
+      background: #162032;
+      border: 1px solid #334155;
+      border-radius: 10px;
+      padding: 14px;
+    }
+
+    .sec-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+      padding-bottom: 6px;
+      border-bottom: 1px solid #334155;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .sec-head h2 {
+      font-size: 15px;
+      font-weight: 900;
+      color: var(--accent);
+      text-transform: uppercase;
+      letter-spacing: 0.7px;
+    }
+
+    .grid-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 9px;
+      align-items: center;
+    }
+
+    label.inline-chk {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 13px;
+      font-weight: 700;
+      background: #0f172a;
+      padding: 6px 10px;
+      border-radius: 6px;
+      border: 1px solid #334155;
+      cursor: pointer;
+    }
+
+    input[type="text"], input[type="number"], select {
+      background: #0f172a;
+      color: #ffffff;
+      border: 1px solid #475569;
+      border-radius: 6px;
+      padding: 8px 10px;
+      font-size: 14px;
+      font-weight: 600;
+      flex: 1;
+      min-width: 85px;
+    }
+
+    input[type="color"] {
+      width: 40px;
+      height: 36px;
+      border: none;
+      background: none;
+      cursor: pointer;
+    }
+
+    button {
+      background: #334155;
+      color: #ffffff;
+      border: none;
+      border-radius: 6px;
+      padding: 9px 13px;
+      font-size: 13px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+
+    button:active { transform: scale(0.98); }
+    button.btn-accent { background: #00f5d4; color: #06131c; }
+    button.btn-green { background: #10b981; color: #051b11; }
+    button.btn-red { background: #ef233c; color: #ffffff; }
+    button.btn-gold { background: #f59e0b; color: #111827; }
+
+    .chap-edit-row, .stat-edit-row {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 6px;
+      align-items: center;
+    }
+
+    .tiny-note {
+      font-size: 12px;
+      color: #94a3b8;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- =======================================================================
+       OVERLAY VIEW (PRISM LIVE STUDIO WEB WIDGET)
+       ======================================================================= -->
+  <div id="overlay-stage">
+    <!-- TOP DYNAMIC TOPIC HEADER -->
+    <div class="topic-header-wrap" id="ov-topic-wrap">
+      <div class="brand-strip">
+        <span class="brand-name" id="ov-brand">SAM ON THE MIC</span>
+        <span class="episode-tag" id="ov-ep-tag">TACTICAL DEBATE</span>
+      </div>
+      <div class="topic-box">
+        <div class="topic-title" id="ov-topic-title">WHO HAS BEEN THE PREMIER LEAGUE'S BEST RIGHT WINGER THIS SEASON?</div>
+        <div class="topic-subtitle" id="ov-topic-sub">DROP YOUR PICK IN THE CHAT &bull; LIVE TACTICAL BREAKDOWN</div>
+      </div>
+    </div>
+
+    <!-- LEFT SIDE CHAPTER TRACKER -->
+    <div class="chapter-panel" id="ov-chapter-panel">
+      <div class="panel-head">
+        <span>SHOW RUNDOWN</span>
+        <span id="ov-chap-counter" style="color:#ffd166;">1 / 4</span>
+      </div>
+      <div class="chapter-list" id="ov-chapter-list"></div>
+    </div>
+
+    <!-- RIGHT SIDE TWO-SIDED COMPARISON STAT BOARD -->
+    <div class="comp-board" id="ov-comp-board">
+      <div class="comp-versus-head">
+        <div class="side-box left" id="ov-side-a-box">
+          <div class="side-title" id="ov-side-a-name">BUKAYO SAKA</div>
+          <div class="side-sub" id="ov-side-a-sub">ARSENAL &bull; RW</div>
+        </div>
+        <div class="vs-badge">VS</div>
+        <div class="side-box right" id="ov-side-b-box">
+          <div class="side-title" id="ov-side-b-name">COLE PALMER</div>
+          <div class="side-sub" id="ov-side-b-sub">CHELSEA &bull; RW/AM</div>
+        </div>
+      </div>
+
+      <div class="stat-rows" id="ov-stat-rows"></div>
+
+      <div class="comp-verdict-bar hidden" id="ov-verdict-bar">
+        VERDICT: <span id="ov-verdict-text">SAKA EDGES ALL-ROUND CONSISTENCY</span>
+      </div>
+    </div>
+
+    <!-- BOTTOM SCROLLING DEBATE TICKER -->
+    <div class="ticker-wrap" id="ov-ticker-wrap">
+      <div class="ticker-tag" id="ov-ticker-tag">SAM ON THE MIC</div>
+      <div class="ticker-viewport">
+        <div class="ticker-marquee" id="ov-ticker-text">
+          WELCOME TO SAM ON THE MIC! VOTE IN THE LIVE CHAT &bull; SUBSCRIBE FOR WEEKLY PREMIER LEAGUE, UCL &amp; EUROPEAN TACTICAL BREAKDOWNS!
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =======================================================================
+       REMOTE BROWSER CONTROLLER (?control=1)
+       ======================================================================= -->
+  <div id="controller-stage">
+    <div class="ctrl-wrap">
+      <!-- ROOM SYNC & EVERGREEN PRESETS -->
+      <div class="sync-banner">
+        <div class="grid-row">
+          <input type="text" id="ctrl-room" placeholder="Room ID (e.g. samdebate1)" />
+          <button class="btn-accent" onclick="connectRoom()">Sync Room</button>
+          <select id="preset-select" style="max-width:220px;">
+            <option value="player">Preset: Player vs. Player</option>
+            <option value="tactics">Preset: Tactical System Clash</option>
+            <option value="club">Preset: Club Project Verdict</option>
+            <option value="ucl">Preset: UCL Contender Tier</option>
+          </select>
+          <button class="btn-gold" onclick="loadPreset()">Load Preset</button>
+        </div>
+        <div class="tiny-note" id="ctrl-status">Add ?room=samdebate1 to your PRISM Web Widget URL so your phone/laptop controls update PRISM live.</div>
+      </div>
+
+      <!-- 1. DYNAMIC TOPIC HEADER -->
+      <div class="ctrl-section">
+        <div class="sec-head">
+          <h2>1. Dynamic Topic Header</h2>
+          <label class="inline-chk"><input type="checkbox" id="vis-topic" checked onchange="syncAll()" /> Show Header</label>
+        </div>
+        <div class="grid-row">
+          <input type="text" id="in-brand" value="SAM ON THE MIC" style="max-width:180px;" />
+          <input type="text" id="in-ep-tag" value="TACTICAL DEBATE" style="max-width:180px;" />
+        </div>
+        <div class="grid-row">
+          <input type="text" id="in-topic-title" value="WHO HAS BEEN THE PREMIER LEAGUE'S BEST RIGHT WINGER THIS SEASON?" placeholder="Main Debate Headline" />
+        </div>
+        <div class="grid-row">
+          <input type="text" id="in-topic-sub" value="DROP YOUR PICK IN THE CHAT • LIVE TACTICAL BREAKDOWN" placeholder="Subtitle / Call to action" />
+          <button class="btn-accent" onclick="syncAll()">Update Topic</button>
+        </div>
+      </div>
+
+      <!-- 2. CHAPTER TRACKER -->
+      <div class="ctrl-section">
+        <div class="sec-head">
+          <h2>2. Chapter Tracker (Show Rundown)</h2>
+          <div style="display:flex;gap:8px;align-items:center;">
+            <label class="inline-chk"><input type="checkbox" id="vis-chapters" checked onchange="syncAll()" /> Show Chapters</label>
+            <button onclick="stepChapter(-1)">&#9664; Prev</button>
+            <button class="btn-green" onclick="stepChapter(1)">Next Chapter &#9654;</button>
+          </div>
+        </div>
+        <div id="chapter-editor-list"></div>
+        <div class="grid-row" style="margin-top:8px;">
+          <input type="text" id="new-chap-input" placeholder="Add new chapter title..." />
+          <button class="btn-accent" onclick="addChapter()">+ Add Chapter</button>
+        </div>
+      </div>
+
+      <!-- 3. TWO-SIDED COMPARISON STAT BOARD -->
+      <div class="ctrl-section">
+        <div class="sec-head">
+          <h2>3. Two-Sided Comparison Stat Board</h2>
+          <label class="inline-chk"><input type="checkbox" id="vis-comp" checked onchange="syncAll()" /> Show Stat Board</label>
+        </div>
+        <div class="grid-row">
+          <input type="text" id="in-side-a" value="BUKAYO SAKA" placeholder="Side A Name" />
+          <input type="text" id="in-sub-a" value="ARSENAL • RW" placeholder="Side A Sub" style="max-width:140px;" />
+          <input type="color" id="in-col-a" value="#d90429" />
+        </div>
+        <div class="grid-row">
+          <input type="text" id="in-side-b" value="COLE PALMER" placeholder="Side B Name" />
+          <input type="text" id="in-sub-b" value="CHELSEA • RW/AM" placeholder="Side B Sub" style="max-width:140px;" />
+          <input type="color" id="in-col-b" value="#00509d" />
+        </div>
+        <div id="stat-editor-list"></div>
+        <div class="grid-row" style="margin-top:8px;">
+          <button onclick="addStatRow()">+ Add Stat Row</button>
+          <label class="inline-chk"><input type="checkbox" id="vis-verdict" onchange="syncAll()" /> Show Verdict Bar</label>
+          <input type="text" id="in-verdict" value="SAKA EDGES ALL-ROUND CONSISTENCY" placeholder="Final Verdict Text" />
+          <button class="btn-accent" onclick="syncAll()">Update Board</button>
+        </div>
+      </div>
+
+      <!-- 4. BOTTOM SCROLLING DEBATE TICKER -->
+      <div class="ctrl-section">
+        <div class="sec-head">
+          <h2>4. Bottom Scrolling Ticker</h2>
+          <label class="inline-chk"><input type="checkbox" id="vis-ticker" checked onchange="syncAll()" /> Show Ticker</label>
+        </div>
+        <div class="grid-row">
+          <input type="text" id="in-ticker-tag" value="SAM ON THE MIC" style="max-width:160px;" />
+          <input type="text" id="in-ticker-text" value="WELCOME TO SAM ON THE MIC! VOTE IN THE LIVE CHAT • SUBSCRIBE FOR WEEKLY PREMIER LEAGUE, UCL & EUROPEAN TACTICAL BREAKDOWNS!" />
+          <button class="btn-accent" onclick="syncAll()">Update Ticker</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const params = new URLSearchParams(window.location.search);
+    const isControl = params.get('control') === '1';
+
+    const PRESETS = {
+      player: {
+        epTag: 'PLAYER VS PLAYER',
+        topicTitle: "WHO HAS BEEN THE PREMIER LEAGUE'S BEST RIGHT WINGER THIS SEASON?",
+        topicSub: 'DROP YOUR PICK IN THE CHAT • LIVE TACTICAL BREAKDOWN',
+        chapters: ['Eye Test & Big-Game Impact', 'Goal Threat & Ball Striking', 'Chance Creation & Final Pass', 'Final Verdict & Chat Poll'],
+        sideA: 'BUKAYO SAKA', subA: 'ARSENAL • RW', colA: '#d90429',
+        sideB: 'COLE PALMER', subB: 'CHELSEA • RW/AM', colB: '#00509d',
+        stats: [
+          { label: 'GOALS + ASSISTS', valA: '18', numA: 18, valB: '19', numB: 19 },
+          { label: 'KEY PASSES / 90', valA: '3.1', numA: 3.1, valB: '2.8', numB: 2.8 },
+          { label: 'SHOT-CREATING ACTIONS', valA: '5.4', numA: 5.4, valB: '5.1', numB: 5.1 },
+          { label: 'BIG-GAME CONTRIBUTIONS', valA: '9', numA: 9, valB: '8', numB: 8 }
+        ],
+        verdict: 'SAKA EDGES ALL-ROUND CONSISTENCY'
+      },
+      tactics: {
+        epTag: 'TACTICAL LAB',
+        topicTitle: 'BOX MIDFIELD (3-2-4-1) VS. TRADITIONAL 4-3-3: WHICH CONTROLS ELITE MATCHES?',
+        topicSub: 'BUILD-UP STRUCTURE, REST DEFENSE & TRANSITION CONTROL',
+        chapters: ['First-Phase Build-Up Shape', 'Half-Space Overloads', 'Transition Vulnerability', 'Which System Wins Titles?'],
+        sideA: '3-2-4-1 BOX', subA: 'INVERTED FULLBACK', colA: '#00b4d8',
+        sideB: '4-3-3 PIVOT', subB: 'HIGH PRESS & WIDTH', colB: '#f59e0b',
+        stats: [
+          { label: 'FIELD TILT %', valA: '64%', numA: 64, valB: '58%', numB: 58 },
+          { label: 'PPDA (PRESSING)', valA: '8.4', numA: 8.4, valB: '7.6', numB: 7.6 },
+          { label: 'xG CONCEDED / 90', valA: '0.82', numA: 0.82, valB: '0.95', numB: 0.95 },
+          { label: 'COUNTER ATTACKS / 90', valA: '2.1', numA: 2.1, valB: '3.4', numB: 3.4 }
+        ],
+        verdict: '3-2-4-1 DOMINATES TERRITORY; 4-3-3 WINS TRANSITIONS'
+      },
+      club: {
+        epTag: 'CLUB PROJECT VERDICT',
+        topicTitle: 'WHICH SQUAD IS CLOSER TO LIFTING MAJOR SILVERWARE THIS SEASON?',
+        topicSub: 'SQUAD DEPTH, BENCH IMPACT & MANAGERIAL FLEXIBILITY',
+        chapters: ['Starting XI Ceiling', 'Bench & Injury Resilience', 'Away Record vs. Top 6', 'Season Trophy Prediction'],
+        sideA: 'ARSENAL', subA: 'ARTETA PROJECT', colA: '#d90429',
+        sideB: 'LIVERPOOL', subB: 'SLOT EVOLUTION', colB: '#b91c1c',
+        stats: [
+          { label: 'POINTS PER GAME', valA: '2.21', numA: 2.21, valB: '2.35', numB: 2.35 },
+          { label: 'GOALS CONCEDED', valA: '14', numA: 14, valB: '13', numB: 13 },
+          { label: 'CLEAN SHEETS', valA: '9', numA: 9, valB: '10', numB: 10 },
+          { label: 'SET-PIECE GOALS', valA: '11', numA: 11, valB: '6', numB: 6 }
+        ],
+        verdict: 'RAZOR-THIN MARGINS — DECIDED BY SQUAD FITNESS'
+      },
+      ucl: {
+        epTag: 'CHAMPIONS LEAGUE NIGHTS',
+        topicTitle: 'REAL MADRID VS. BAYERN MUNICH: WHO ARE THE TRUE UCL FAVORITES?',
+        topicSub: 'KNOCKOUT DNA, MIDFIELD CONTROL & CLUTCH FACTOR',
+        chapters: ['Midfield Engine Room', 'Wing Threat & Pace', 'Defensive Organization', 'Knockout Tie Prediction'],
+        sideA: 'REAL MADRID', subA: '15X CHAMPIONS', colA: '#eab308',
+        sideB: 'BAYERN MUNICH', subB: '6X CHAMPIONS', colB: '#dc2626',
+        stats: [
+          { label: 'UCL GOALS / GAME', valA: '2.4', numA: 2.4, valB: '2.6', numB: 2.6 },
+          { label: 'BIG CHANCES CREATED', valA: '24', numA: 24, valB: '27', numB: 27 },
+          { label: 'PASS ACCURACY %', valA: '91%', numA: 91, valB: '90%', numB: 90 },
+          { label: 'LATE GOALS (75+ MIN)', valA: '7', numA: 7, valB: '4', numB: 4 }
+        ],
+        verdict: 'MADRID IN SINGLE TIES; BAYERN ON PURE VOLUME'
+      }
+    };
+
+    let state = {
+      visTopic: true,
+      visChapters: true,
+      visComp: true,
+      visVerdict: false,
+      visTicker: true,
+
+      brand: params.get('brand') || 'SAM ON THE MIC',
+      epTag: params.get('tag') || 'TACTICAL DEBATE',
+      topicTitle: params.get('topic') || PRESETS.player.topicTitle,
+      topicSub: params.get('sub') || PRESETS.player.topicSub,
+
+      chapters: [...PRESETS.player.chapters],
+      activeChapter: 0,
+
+      sideA: PRESETS.player.sideA,
+      subA: PRESETS.player.subA,
+      colA: PRESETS.player.colA,
+      sideB: PRESETS.player.sideB,
+      subB: PRESETS.player.subB,
+      colB: PRESETS.player.colB,
+      stats: JSON.parse(JSON.stringify(PRESETS.player.stats)),
+      verdict: PRESETS.player.verdict,
+
+      tickerTag: 'SAM ON THE MIC',
+      tickerText: 'WELCOME TO SAM ON THE MIC! VOTE IN THE LIVE CHAT • SUBSCRIBE FOR WEEKLY PREMIER LEAGUE, UCL & EUROPEAN TACTICAL BREAKDOWNS!'
+    };
+
+    let room = params.get('room') || '';
+    let sse = null;
+
+    // ================= RENDER OVERLAY =================
+    function renderOverlay() {
+      if (isControl) return;
+
+      document.getElementById('ov-topic-wrap').classList.toggle('hidden', !state.visTopic);
+      document.getElementById('ov-brand').textContent = state.brand;
+      document.getElementById('ov-ep-tag').textContent = state.epTag;
+      document.getElementById('ov-topic-title').textContent = state.topicTitle;
+      document.getElementById('ov-topic-sub').textContent = state.topicSub;
+
+      // Chapter Tracker
+      document.getElementById('ov-chapter-panel').classList.toggle('hidden', !state.visChapters);
+      const totalChaps = state.chapters.length || 1;
+      const safeIdx = Math.min(Math.max(0, state.activeChapter), totalChaps - 1);
+      document.getElementById('ov-chap-counter').textContent = `${safeIdx + 1} / ${totalChaps}`;
+
+      const chapListEl = document.getElementById('ov-chapter-list');
+      chapListEl.innerHTML = '';
+      state.chapters.forEach((title, idx) => {
+        const div = document.createElement('div');
+        let cls = 'chapter-item';
+        if (idx < safeIdx) cls += ' done';
+        if (idx === safeIdx) cls += ' active';
+        div.className = cls;
+        div.innerHTML = `<span class="chap-num">${idx + 1}</span><span>${title}</span>`;
+        chapListEl.appendChild(div);
+      });
+
+      // Two-Sided Comparison Board
+      document.getElementById('ov-comp-board').classList.toggle('hidden', !state.visComp);
+      document.getElementById('ov-side-a-name').textContent = state.sideA;
+      document.getElementById('ov-side-a-sub').textContent = state.subA;
+      document.getElementById('ov-side-a-box').style.borderTopColor = state.colA;
+
+      document.getElementById('ov-side-b-name').textContent = state.sideB;
+      document.getElementById('ov-side-b-sub').textContent = state.subB;
+      document.getElementById('ov-side-b-box').style.borderTopColor = state.colB;
+
+      const statRowsEl = document.getElementById('ov-stat-rows');
+      statRowsEl.innerHTML = '';
+      state.stats.forEach(s => {
+        const nA = parseFloat(s.numA) || 0;
+        const nB = parseFloat(s.numB) || 0;
+        const sum = nA + nB;
+        const pctA = sum > 0 ? Math.round((nA / sum) * 100) : 50;
+        const pctB = 100 - pctA;
+
+        const item = document.createElement('div');
+        item.className = 'stat-item';
+        item.innerHTML = `
+          <div class="stat-numbers">
+            <span class="stat-val-a">${s.valA}</span>
+            <span class="stat-label">${s.label}</span>
+            <span class="stat-val-b">${s.valB}</span>
+          </div>
+          <div class="stat-bar-track">
+            <div class="stat-fill-a" style="width:${pctA}%;background:${state.colA};"></div>
+            <div class="stat-fill-b" style="width:${pctB}%;background:${state.colB};"></div>
+          </div>
+        `;
+        statRowsEl.appendChild(item);
+      });
+
+      document.getElementById('ov-verdict-bar').classList.toggle('hidden', !state.visVerdict);
+      document.getElementById('ov-verdict-text').textContent = state.verdict;
+
+      // Ticker
+      document.getElementById('ov-ticker-wrap').classList.toggle('hidden', !state.visTicker);
+      document.getElementById('ov-ticker-tag').textContent = state.tickerTag;
+      const tEl = document.getElementById('ov-ticker-text');
+      if (tEl.textContent !== state.tickerText) {
+        tEl.textContent = state.tickerText;
+      }
+    }
+
+    // ================= CONTROLLER SETUP & EDITORS =================
+    if (isControl) {
+      document.getElementById('overlay-stage').style.display = 'none';
+      document.getElementById('controller-stage').style.display = 'block';
+      document.getElementById('ctrl-room').value = room;
+      populateControllerFields();
+    }
+
+    function populateControllerFields() {
+      document.getElementById('in-brand').value = state.brand;
+      document.getElementById('in-ep-tag').value = state.epTag;
+      document.getElementById('in-topic-title').value = state.topicTitle;
+      document.getElementById('in-topic-sub').value = state.topicSub;
+
+      document.getElementById('in-side-a').value = state.sideA;
+      document.getElementById('in-sub-a').value = state.subA;
+      document.getElementById('in-col-a').value = state.colA;
+
+      document.getElementById('in-side-b').value = state.sideB;
+      document.getElementById('in-sub-b').value = state.subB;
+      document.getElementById('in-col-b').value = state.colB;
+
+      document.getElementById('in-verdict').value = state.verdict;
+      buildChapterEditor();
+      buildStatEditor();
+    }
+
+    function buildChapterEditor() {
+      const box = document.getElementById('chapter-editor-list');
+      box.innerHTML = '';
+      state.chapters.forEach((ch, idx) => {
+        const isCurrent = idx === state.activeChapter;
+        const row = document.createElement('div');
+        row.className = 'chap-edit-row';
+        row.innerHTML = `
+          <button style="background:${isCurrent ? '#00f5d4' : '#334155'};color:${isCurrent ? '#06131c' : '#fff'};" onclick="setActiveChapter(${idx})">
+            ${isCurrent ? 'LIVE #' + (idx + 1) : 'Set #' + (idx + 1)}
+          </button>
+          <input type="text" value="${ch}" onchange="updateChapterTitle(${idx}, this.value)" />
+          <button class="btn-red" onclick="removeChapter(${idx})">&#10006;</button>
+        `;
+        box.appendChild(row);
+      });
+    }
+
+    function setActiveChapter(idx) {
+      state.activeChapter = idx;
+      buildChapterEditor();
+      syncAll();
+    }
+
+    function stepChapter(delta) {
+      const maxIdx = Math.max(0, state.chapters.length - 1);
+      state.activeChapter = Math.min(maxIdx, Math.max(0, state.activeChapter + delta));
+      buildChapterEditor();
+      syncAll();
+    }
+
+    function updateChapterTitle(idx, val) {
+      state.chapters[idx] = val.trim();
+      syncAll();
+    }
+
+    function addChapter() {
+      const input = document.getElementById('new-chap-input');
+      if (!input.value.trim()) return;
+      state.chapters.push(input.value.trim());
+      input.value = '';
+      buildChapterEditor();
+      syncAll();
+    }
+
+    function removeChapter(idx) {
+      if (state.chapters.length <= 1) return;
+      state.chapters.splice(idx, 1);
+      if (state.activeChapter >= state.chapters.length) {
+        state.activeChapter = state.chapters.length - 1;
+      }
+      buildChapterEditor();
+      syncAll();
+    }
+
+    function buildStatEditor() {
+      const box = document.getElementById('stat-editor-list');
+      box.innerHTML = '';
+      state.stats.forEach((st, idx) => {
+        const row = document.createElement('div');
+        row.className = 'stat-edit-row';
+        row.innerHTML = `
+          <input type="text" value="${st.valA}" placeholder="Val A" style="max-width:75px;text-align:center;" onchange="updateStatField(${idx}, 'valA', this.value)" />
+          <input type="text" value="${st.label}" placeholder="Stat Name" onchange="updateStatField(${idx}, 'label', this.value)" />
+          <input type="text" value="${st.valB}" placeholder="Val B" style="max-width:75px;text-align:center;" onchange="updateStatField(${idx}, 'valB', this.value)" />
+          <button class="btn-red" onclick="removeStatRow(${idx})">&#10006;</button>
+        `;
+        box.appendChild(row);
+      });
+    }
+
+    function updateStatField(idx, field, val) {
+      state.stats[idx][field] = val.trim();
+      if (field === 'valA') state.stats[idx].numA = parseFloat(val.replace(/[^0-9.]/g, '')) || 0;
+      if (field === 'valB') state.stats[idx].numB = parseFloat(val.replace(/[^0-9.]/g, '')) || 0;
+      syncAll();
+    }
+
+    function addStatRow() {
+      state.stats.push({ label: 'NEW STAT', valA: '50', numA: 50, valB: '50', numB: 50 });
+      buildStatEditor();
+      syncAll();
+    }
+
+    function removeStatRow(idx) {
+      if (state.stats.length <= 1) return;
+      state.stats.splice(idx, 1);
+      buildStatEditor();
+      syncAll();
+    }
+
+    function loadPreset() {
+      const key = document.getElementById('preset-select').value;
+      const p = PRESETS[key];
+      if (!p) return;
+      state.epTag = p.epTag;
+      state.topicTitle = p.topicTitle;
+      state.topicSub = p.topicSub;
+      state.chapters = [...p.chapters];
+      state.activeChapter = 0;
+      state.sideA = p.sideA;
+      state.subA = p.subA;
+      state.colA = p.colA;
+      state.sideB = p.sideB;
+      state.subB = p.subB;
+      state.colB = p.colB;
+      state.stats = JSON.parse(JSON.stringify(p.stats));
+      state.verdict = p.verdict;
+      populateControllerFields();
+      syncAll();
+    }
+
+    // ================= CLOUD RELAY SYNC (ntfy.sh) =================
+    function subscribeRoom(r) {
+      if (!r) return;
+      if (sse) sse.close();
+      const topic = 'prism_debate_' + r.replace(/[^a-zA-Z0-9_-]/g, '');
+      sse = new EventSource(`https://ntfy.sh/${topic}/sse`);
+      sse.onmessage = (ev) => {
+        try {
+          const outer = JSON.parse(ev.data);
+          if (outer && outer.message) {
+            const incoming = JSON.parse(outer.message);
+            state = { ...state, ...incoming };
+            renderOverlay();
+          }
+        } catch (err) {}
+      };
+    }
+
+    function connectRoom() {
+      room = document.getElementById('ctrl-room').value.trim();
+      if (!room) return;
+      document.getElementById('ctrl-status').textContent = 'Synced to Room: ' + room;
+      syncAll();
+    }
+
+    async function syncAll() {
+      if (isControl) {
+        state.visTopic = document.getElementById('vis-topic').checked;
+        state.visChapters = document.getElementById('vis-chapters').checked;
+        state.visComp = document.getElementById('vis-comp').checked;
+        state.visVerdict = document.getElementById('vis-verdict').checked;
+        state.visTicker = document.getElementById('vis-ticker').checked;
+
+        state.brand = document.getElementById('in-brand').value || 'SAM ON THE MIC';
+        state.epTag = document.getElementById('in-ep-tag').value || 'DEBATE';
+        state.topicTitle = document.getElementById('in-topic-title').value || '';
+        state.topicSub = document.getElementById('in-topic-sub').value || '';
+
+        state.sideA = document.getElementById('in-side-a').value || 'SIDE A';
+        state.subA = document.getElementById('in-sub-a').value || '';
+        state.colA = document.getElementById('in-col-a').value;
+
+        state.sideB = document.getElementById('in-side-b').value || 'SIDE B';
+        state.subB = document.getElementById('in-sub-b').value || '';
+        state.colB = document.getElementById('in-col-b').value;
+        state.verdict = document.getElementById('in-verdict').value || '';
+
+        state.tickerTag = document.getElementById('in-ticker-tag').value || 'SAM ON THE MIC';
+        state.tickerText = document.getElementById('in-ticker-text').value || '';
+      }
+
+      if (!room) return;
+      const topic = 'prism_debate_' + room.replace(/[^a-zA-Z0-9_-]/g, '');
+      await fetch(`https://ntfy.sh/${topic}`, {
+        method: 'POST',
+        body: JSON.stringify(state)
+      });
+    }
+
+    renderOverlay();
+    if (room) subscribeRoom(room);
+  </script>
+</body>
+</html>
