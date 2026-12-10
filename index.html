@@ -1,0 +1,1604 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>PRISM Live Soccer Watchalong Pack</title>
+  <style>
+    :root {
+      --home-color: #d90429;
+      --away-color: #00509d;
+      --panel-bg: rgba(9, 13, 22, 0.94);
+      --panel-border: rgba(255, 255, 255, 0.22);
+      --accent: #00f5d4;
+      --gold: #ffd166;
+      --danger: #ef233c;
+      --success: #10b981;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: transparent !important;
+      overflow: hidden;
+      color: #ffffff;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+
+    /* =====================================================================
+       1. BROADCAST OVERLAY CANVAS (PRISM LIVE STUDIO VIEW)
+       ===================================================================== */
+    #overlay-stage {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      pointer-events: none;
+      overflow: hidden;
+    }
+
+    /* TOP-LEFT SCOREBUG + AGGREGATE + PENALTY TRACKER */
+    .top-left-stack {
+      position: absolute;
+      top: 16px;
+      left: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      z-index: 20;
+    }
+
+    .scorebug {
+      display: inline-flex;
+      align-items: stretch;
+      background: var(--panel-bg);
+      border: 2px solid var(--panel-border);
+      border-radius: 8px;
+      overflow: hidden;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.75);
+    }
+
+    .comp-tag {
+      background: #111827;
+      color: var(--accent);
+      font-weight: 900;
+      font-size: 13px;
+      letter-spacing: 1px;
+      padding: 0 10px;
+      display: flex;
+      align-items: center;
+      border-right: 1px solid rgba(255, 255, 255, 0.18);
+      text-transform: uppercase;
+    }
+
+    .team-cell {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      padding: 7px 12px;
+      font-size: 19px;
+      font-weight: 900;
+      letter-spacing: 0.6px;
+      text-shadow: 0 2px 4px rgba(0, 0, 0, 0.85);
+    }
+
+    .kit-bar {
+      width: 7px;
+      height: 24px;
+      border-radius: 3px;
+    }
+
+    .red-badge-count {
+      background: #ef233c;
+      color: #fff;
+      font-size: 11px;
+      font-weight: 900;
+      padding: 1px 5px;
+      border-radius: 3px;
+    }
+
+    .score-cell {
+      background: #ffffff;
+      color: #090d16;
+      font-size: 22px;
+      font-weight: 900;
+      padding: 7px 13px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .clock-cell {
+      background: #0f172a;
+      color: var(--gold);
+      font-size: 18px;
+      font-weight: 900;
+      padding: 7px 12px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      border-left: 1px solid rgba(255, 255, 255, 0.18);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .period-pill {
+      font-size: 12px;
+      background: rgba(255, 255, 255, 0.14);
+      color: #ffffff;
+      padding: 2px 6px;
+      border-radius: 4px;
+      font-weight: 800;
+    }
+
+    .added-pill {
+      background: var(--danger);
+      color: #ffffff;
+      font-size: 12px;
+      font-weight: 900;
+      padding: 2px 6px;
+      border-radius: 4px;
+    }
+
+    .agg-bar {
+      align-self: flex-start;
+      background: rgba(15, 23, 42, 0.95);
+      border: 1.5px solid rgba(0, 245, 212, 0.45);
+      color: #f8fafc;
+      font-size: 13px;
+      font-weight: 800;
+      padding: 4px 11px;
+      border-radius: 6px;
+      letter-spacing: 0.5px;
+      box-shadow: 0 4px 14px rgba(0, 0, 0, 0.6);
+    }
+
+    .agg-bar span {
+      color: var(--accent);
+      font-weight: 900;
+    }
+
+    .pen-bar {
+      align-self: flex-start;
+      background: var(--panel-bg);
+      border: 1.5px solid var(--panel-border);
+      border-radius: 6px;
+      padding: 6px 11px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      box-shadow: 0 6px 16px rgba(0, 0, 0, 0.65);
+    }
+
+    .pen-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      font-weight: 900;
+    }
+
+    .pen-team { width: 42px; }
+    .pen-dots { display: flex; gap: 5px; }
+    .pen-dot {
+      width: 13px;
+      height: 13px;
+      border-radius: 50%;
+      border: 1.5px solid rgba(255, 255, 255, 0.45);
+      background: rgba(255, 255, 255, 0.08);
+    }
+    .pen-dot.goal { background: #10b981; border-color: #10b981; box-shadow: 0 0 6px #10b981; }
+    .pen-dot.miss { background: #ef233c; border-color: #ef233c; }
+
+    /* TOP BANNERS (GOAL & VAR ALERTS) */
+    .top-banner-stack {
+      position: absolute;
+      top: 16px;
+      right: 16px;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      gap: 8px;
+      width: min(92vw, 560px);
+      z-index: 30;
+    }
+
+    .goal-banner {
+      width: 100%;
+      background: linear-gradient(90deg, #090d16 0%, #0f292e 50%, #090d16 100%);
+      border: 2.5px solid var(--accent);
+      border-radius: 10px;
+      padding: 9px 16px;
+      text-align: center;
+      box-shadow: 0 10px 30px rgba(0, 245, 212, 0.45);
+      animation: popDown 0.35s ease;
+    }
+
+    .goal-banner-title {
+      font-size: 22px;
+      font-weight: 900;
+      letter-spacing: 1.8px;
+      color: var(--accent);
+      text-transform: uppercase;
+      text-shadow: 0 2px 8px rgba(0, 0, 0, 0.9);
+    }
+
+    .goal-banner-sub {
+      font-size: 17px;
+      font-weight: 800;
+      color: #ffffff;
+      margin-top: 2px;
+    }
+
+    .var-banner {
+      width: 100%;
+      background: linear-gradient(90deg, #450a0a 0%, #991b1b 50%, #450a0a 100%);
+      border: 2.5px solid #fca5a5;
+      border-radius: 10px;
+      padding: 9px 16px;
+      text-align: center;
+      box-shadow: 0 10px 28px rgba(239, 35, 60, 0.55);
+      animation: popDown 0.3s ease;
+    }
+
+    .var-banner-title {
+      font-size: 19px;
+      font-weight: 900;
+      letter-spacing: 1.4px;
+      color: #fef08a;
+      text-transform: uppercase;
+    }
+
+    .var-banner-sub {
+      font-size: 15px;
+      font-weight: 800;
+      color: #ffffff;
+      margin-top: 2px;
+    }
+
+    @keyframes popDown {
+      from { opacity: 0; transform: translateY(-12px) scale(0.97); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+
+    /* STARTING XI & BENCH PANEL (HORIZONTAL DEFAULT + VERTICAL FACE-SAFE MODE) */
+    .roster-panel {
+      position: absolute;
+      top: 112px;
+      left: 16px;
+      width: 265px;
+      background: var(--panel-bg);
+      border: 2px solid var(--panel-border);
+      border-radius: 10px;
+      overflow: hidden;
+      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.78);
+      z-index: 15;
+    }
+
+    /* Keep upper/center face clear during vertical livestreams */
+    body.vertical-safe .roster-panel,
+    @media (max-aspect-ratio: 4/5) {
+      .roster-panel {
+        top: auto !important;
+        bottom: 70px !important;
+        left: 12px !important;
+        right: 12px !important;
+        width: auto !important;
+        max-width: none !important;
+        background: rgba(9, 13, 22, 0.86);
+      }
+      .roster-panel .player-list {
+        display: grid !important;
+        grid-template-columns: 1fr 1fr;
+        gap: 2px 10px;
+        padding: 4px 8px;
+      }
+      .roster-panel .player-row {
+        font-size: 12px;
+        padding: 2px 3px;
+      }
+      .roster-panel .bench-box {
+        font-size: 11px;
+        padding: 4px 8px 6px 8px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+    }
+
+    .roster-header {
+      padding: 7px 11px;
+      font-size: 15px;
+      font-weight: 900;
+      letter-spacing: 0.8px;
+      text-transform: uppercase;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: #111827;
+      border-bottom: 2px solid rgba(255, 255, 255, 0.16);
+    }
+
+    .roster-subhead {
+      font-size: 11px;
+      font-weight: 900;
+      letter-spacing: 1px;
+      color: var(--accent);
+      background: rgba(255, 255, 255, 0.06);
+      padding: 3px 11px;
+      text-transform: uppercase;
+    }
+
+    .player-list {
+      padding: 4px 9px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .player-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 13.5px;
+      font-weight: 800;
+      padding: 2px 4px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.07);
+      text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
+    }
+
+    .player-left {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      overflow: hidden;
+      white-space: nowrap;
+      text-overflow: ellipsis;
+    }
+
+    .p-num {
+      display: inline-block;
+      min-width: 21px;
+      text-align: right;
+      color: var(--gold);
+      font-weight: 900;
+    }
+
+    .card-badges {
+      display: inline-flex;
+      gap: 3px;
+      flex-shrink: 0;
+    }
+
+    .badge-yc {
+      width: 10px;
+      height: 14px;
+      background: #facc15;
+      border-radius: 2px;
+      display: inline-block;
+    }
+
+    .badge-rc {
+      width: 10px;
+      height: 14px;
+      background: #ef233c;
+      border-radius: 2px;
+      display: inline-block;
+    }
+
+    .bench-box {
+      padding: 5px 11px 7px 11px;
+      font-size: 12px;
+      font-weight: 700;
+      color: #e2e8f0;
+      line-height: 1.3;
+      background: rgba(0, 0, 0, 0.35);
+    }
+
+    /* SUBSTITUTION POPUP CARD */
+    .sub-card {
+      position: absolute;
+      bottom: 72px;
+      right: 16px;
+      width: 300px;
+      background: var(--panel-bg);
+      border: 2px solid var(--accent);
+      border-radius: 10px;
+      overflow: hidden;
+      box-shadow: 0 10px 26px rgba(0, 0, 0, 0.8);
+      z-index: 25;
+      animation: popDown 0.3s ease;
+    }
+
+    .sub-header {
+      background: #111827;
+      color: var(--accent);
+      font-size: 13px;
+      font-weight: 900;
+      padding: 6px 11px;
+      display: flex;
+      justify-content: space-between;
+      text-transform: uppercase;
+      letter-spacing: 0.8px;
+    }
+
+    .sub-body {
+      padding: 8px 11px;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      font-size: 15px;
+      font-weight: 900;
+    }
+
+    .sub-in { color: #34d399; display: flex; align-items: center; gap: 7px; }
+    .sub-out { color: #f87171; display: flex; align-items: center; gap: 7px; }
+
+    /* BOTTOM SCROLLING TICKER */
+    .ticker-wrap {
+      position: absolute;
+      bottom: 14px;
+      left: 16px;
+      right: 16px;
+      height: 44px;
+      background: var(--panel-bg);
+      border: 2px solid var(--panel-border);
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      overflow: hidden;
+      box-shadow: 0 8px 22px rgba(0, 0, 0, 0.8);
+      z-index: 20;
+    }
+
+    .ticker-tag {
+      background: var(--danger);
+      color: #ffffff;
+      font-size: 14px;
+      font-weight: 900;
+      letter-spacing: 1px;
+      padding: 0 15px;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      white-space: nowrap;
+      text-transform: uppercase;
+      z-index: 2;
+    }
+
+    .ticker-viewport {
+      flex: 1;
+      overflow: hidden;
+      white-space: nowrap;
+      position: relative;
+    }
+
+    .ticker-marquee {
+      display: inline-block;
+      padding-left: 100%;
+      font-size: 17px;
+      font-weight: 800;
+      letter-spacing: 0.4px;
+      color: #ffffff;
+      text-shadow: 0 2px 4px rgba(0, 0, 0, 0.9);
+      animation: marqueeRun 24s linear infinite;
+    }
+
+    @keyframes marqueeRun {
+      0% { transform: translateX(0); }
+      100% { transform: translateX(-100%); }
+    }
+
+    /* =====================================================================
+       2. REMOTE BROWSER CONTROLLER (?control=1)
+       ===================================================================== */
+    #controller-stage {
+      display: none;
+      width: 100%;
+      height: 100%;
+      background: #0b1120;
+      overflow-y: auto;
+      padding: 14px;
+      color: #f8fafc;
+    }
+
+    .ctrl-wrap {
+      max-width: 720px;
+      margin: 0 auto 42px auto;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .sync-banner {
+      background: #1e293b;
+      border: 1px solid #38bdf8;
+      border-radius: 10px;
+      padding: 12px;
+    }
+
+    .ctrl-section {
+      background: #162032;
+      border: 1px solid #334155;
+      border-radius: 10px;
+      padding: 14px;
+    }
+
+    .sec-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+      padding-bottom: 6px;
+      border-bottom: 1px solid #334155;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .sec-head h2 {
+      font-size: 15px;
+      font-weight: 900;
+      color: var(--accent);
+      text-transform: uppercase;
+      letter-spacing: 0.7px;
+    }
+
+    .grid-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 9px;
+      align-items: center;
+    }
+
+    .live-ctrl-clock {
+      background: #090d16;
+      border: 1.5px solid var(--gold);
+      color: var(--gold);
+      font-size: 20px;
+      font-weight: 900;
+      padding: 6px 14px;
+      border-radius: 8px;
+      font-variant-numeric: tabular-nums;
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    label.inline-chk {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 13px;
+      font-weight: 700;
+      background: #0f172a;
+      padding: 6px 10px;
+      border-radius: 6px;
+      border: 1px solid #334155;
+      cursor: pointer;
+    }
+
+    input[type="text"], input[type="number"], select, textarea {
+      background: #0f172a;
+      color: #ffffff;
+      border: 1px solid #475569;
+      border-radius: 6px;
+      padding: 8px 10px;
+      font-size: 14px;
+      font-weight: 600;
+    }
+
+    input[type="text"], select {
+      flex: 1;
+      min-width: 85px;
+    }
+
+    input[type="color"] {
+      width: 40px;
+      height: 36px;
+      border: none;
+      background: none;
+      cursor: pointer;
+    }
+
+    button {
+      background: #334155;
+      color: #ffffff;
+      border: none;
+      border-radius: 6px;
+      padding: 9px 12px;
+      font-size: 13px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+
+    button:active { transform: scale(0.98); }
+    button.btn-accent { background: #00f5d4; color: #06131c; }
+    button.btn-green { background: #10b981; color: #051b11; }
+    button.btn-red { background: #ef233c; color: #ffffff; }
+    button.btn-gold { background: #f59e0b; color: #111827; }
+
+    .roster-editor-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+    }
+
+    @media (max-width: 600px) {
+      .roster-editor-grid { grid-template-columns: 1fr; }
+    }
+
+    .team-edit-box {
+      background: #0f172a;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      padding: 10px;
+    }
+
+    .team-edit-box h3 {
+      font-size: 13px;
+      color: var(--gold);
+      margin-bottom: 8px;
+      text-transform: uppercase;
+    }
+
+    .p-edit-row {
+      display: flex;
+      gap: 4px;
+      margin-bottom: 5px;
+      align-items: center;
+    }
+
+    .p-edit-row input.num-in {
+      width: 46px;
+      flex: none;
+      padding: 5px;
+      text-align: center;
+    }
+
+    .p-edit-row input.name-in {
+      flex: 1;
+      min-width: 60px;
+      padding: 5px 7px;
+    }
+
+    .p-edit-row button {
+      padding: 5px 7px;
+      font-size: 11px;
+    }
+
+    .tiny-note {
+      font-size: 12px;
+      color: #94a3b8;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- =======================================================================
+       OVERLAY VIEW (PRISM LIVE STUDIO WEB WIDGET)
+       ======================================================================= -->
+  <div id="overlay-stage">
+    <!-- TOP LEFT: SCOREBOARD + AGGREGATE + PENALTIES -->
+    <div class="top-left-stack">
+      <div class="scorebug" id="ov-scorebug">
+        <div class="comp-tag" id="ov-comp">LIVE</div>
+        <div class="team-cell">
+          <span class="kit-bar" id="ov-hcolor"></span>
+          <span id="ov-home">ARS</span>
+          <span class="red-badge-count hidden" id="ov-hred">0</span>
+        </div>
+        <div class="score-cell">
+          <span id="ov-hscore">0</span>
+          <span>-</span>
+          <span id="ov-ascore">0</span>
+        </div>
+        <div class="team-cell">
+          <span class="red-badge-count hidden" id="ov-ared">0</span>
+          <span id="ov-away">CHE</span>
+          <span class="kit-bar" id="ov-acolor"></span>
+        </div>
+        <div class="clock-cell">
+          <span class="period-pill" id="ov-period">1H</span>
+          <span id="ov-clock">00:15</span>
+          <span class="added-pill hidden" id="ov-added">+0</span>
+        </div>
+      </div>
+
+      <div class="agg-bar hidden" id="ov-agg-bar">
+        AGGREGATE: <span id="ov-agg-text">ARS 2 - 1 CHE (2ND LEG)</span>
+      </div>
+
+      <div class="pen-bar hidden" id="ov-pen-bar">
+        <div class="pen-row">
+          <span class="pen-team" id="ov-pen-hname">ARS</span>
+          <div class="pen-dots" id="ov-pen-hdots"></div>
+        </div>
+        <div class="pen-row">
+          <span class="pen-team" id="ov-pen-aname">CHE</span>
+          <div class="pen-dots" id="ov-pen-adots"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- TOP BANNERS: GOAL CELEBRATION & VAR ALERT -->
+    <div class="top-banner-stack">
+      <div class="goal-banner hidden" id="ov-goal-banner">
+        <div class="goal-banner-title" id="ov-goal-title">GOAL!</div>
+        <div class="goal-banner-sub" id="ov-goal-sub">#7 SAKA 24'</div>
+      </div>
+
+      <div class="var-banner hidden" id="ov-var-banner">
+        <div class="var-banner-title" id="ov-var-title">VAR CHECK IN PROGRESS</div>
+        <div class="var-banner-sub" id="ov-var-sub">CHECKING POTENTIAL OFFSIDE</div>
+      </div>
+    </div>
+
+    <!-- STARTING XI & BENCH PANEL -->
+    <div class="roster-panel" id="ov-roster-panel">
+      <div class="roster-header" id="ov-roster-head">
+        <span id="ov-roster-team">ARS LINEUP</span>
+        <span id="ov-roster-side" style="font-size:11px;color:#ffd166;">HOME</span>
+      </div>
+      <div class="roster-subhead">Starting XI</div>
+      <div class="player-list" id="ov-xi-list"></div>
+      <div class="roster-subhead">Substitutes Bench</div>
+      <div class="bench-box" id="ov-bench-list"></div>
+    </div>
+
+    <!-- SUBSTITUTION ALERT CARD -->
+    <div class="sub-card hidden" id="ov-sub-card">
+      <div class="sub-header">
+        <span id="ov-sub-team">ARS SUBSTITUTION</span>
+        <span id="ov-sub-min">65'</span>
+      </div>
+      <div class="sub-body">
+        <div class="sub-in"><span>&#9650; IN:</span> <span id="ov-sub-on">#19 Trossard</span></div>
+        <div class="sub-out"><span>&#9660; OUT:</span> <span id="ov-sub-off">#11 Martinelli</span></div>
+      </div>
+    </div>
+
+    <!-- BOTTOM SCROLLING NEWS TICKER -->
+    <div class="ticker-wrap" id="ov-ticker-wrap">
+      <div class="ticker-tag" id="ov-ticker-tag">WATCHALONG</div>
+      <div class="ticker-viewport">
+        <div class="ticker-marquee" id="ov-ticker-text">
+          WELCOME TO THE LIVE MATCH WATCHALONG! DROP YOUR SCORE PREDICTIONS IN THE CHAT &bull; LIKE &amp; SUBSCRIBE FOR LIVE REACTIONS!
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =======================================================================
+       BROWSER CONTROLLER VIEW (?control=1)
+       ======================================================================= -->
+  <div id="controller-stage">
+    <div class="ctrl-wrap">
+      <!-- ROOM SYNC & AUDIO TEST -->
+      <div class="sync-banner">
+        <div class="grid-row" style="margin-bottom:4px;">
+          <input type="text" id="ctrl-room" placeholder="Room ID (e.g. samwatch1)" />
+          <button class="btn-accent" onclick="connectRoom()">Sync Room</button>
+          <button class="btn-gold" onclick="playGoalSFX()">Test Goal SFX</button>
+          <button onclick="playSubSFX()">Test Sub SFX</button>
+        </div>
+        <div class="tiny-note" id="ctrl-status">Add ?room=YOUR_ROOM to your PRISM Web Widget URL so controls sync live across devices.</div>
+      </div>
+
+      <!-- 1. SCOREBOARD, CLOCK & MATCH FORMAT -->
+      <div class="ctrl-section">
+        <div class="sec-head">
+          <h2>1. Scoreboard, Clock &amp; Match Format</h2>
+          <div style="display:flex;gap:8px;align-items:center;">
+            <div class="live-ctrl-clock">
+              <span id="ctrl-period-badge">1H</span>
+              <span id="ctrl-live-clock">00:15</span>
+            </div>
+            <label class="inline-chk"><input type="checkbox" id="vis-scorebug" checked onchange="syncAll()" /> Show Scoreboard</label>
+          </div>
+        </div>
+        <div class="grid-row">
+          <input type="text" id="in-comp" value="LIVE" placeholder="Comp" style="max-width:85px;" />
+          <input type="text" id="in-home" value="ARS" placeholder="Home" style="max-width:85px;" />
+          <input type="color" id="in-hcolor" value="#d90429" />
+          <input type="text" id="in-away" value="CHE" placeholder="Away" style="max-width:85px;" />
+          <input type="color" id="in-acolor" value="#00509d" />
+          <button class="btn-accent" onclick="syncAll()">Apply Teams</button>
+        </div>
+        <div class="grid-row">
+          <button class="btn-green" onclick="adjustScore('home', 1)">+1 Home</button>
+          <button onclick="adjustScore('home', -1)">-1</button>
+          <button class="btn-green" onclick="adjustScore('away', 1)">+1 Away</button>
+          <button onclick="adjustScore('away', -1)">-1</button>
+          <select id="in-period" onchange="syncAll()" style="max-width:95px;">
+            <option value="PRE">PRE</option>
+            <option value="1H" selected>1H</option>
+            <option value="HT">HT</option>
+            <option value="2H">2H</option>
+            <option value="ET1">ET1</option>
+            <option value="ET2">ET2</option>
+            <option value="PEN">PEN</option>
+            <option value="FT">FT</option>
+          </select>
+          <select id="in-added" onchange="syncAll()" style="max-width:95px;">
+            <option value="0">+0 Added</option>
+            <option value="1">+1 min</option>
+            <option value="2">+2 min</option>
+            <option value="3">+3 min</option>
+            <option value="4">+4 min</option>
+            <option value="5">+5 min</option>
+            <option value="6">+6 min</option>
+            <option value="7">+7 min</option>
+            <option value="8">+8 min</option>
+            <option value="9">+9 min</option>
+            <option value="10">+10 min</option>
+          </select>
+        </div>
+        <div class="grid-row">
+          <button class="btn-accent" onclick="clockCmd('start')">Start Clock</button>
+          <button onclick="clockCmd('pause')">Pause</button>
+          <button class="btn-gold" onclick="clockCmd('secondhalf')">Set 45:00 (2H)</button>
+          <button class="btn-red" onclick="clockCmd('reset')">Reset 00:15</button>
+          <input type="number" id="in-setmin" placeholder="Min" style="max-width:75px;" />
+          <button onclick="setClockMin()">Set Min</button>
+        </div>
+        <div class="grid-row">
+          <label class="inline-chk"><input type="checkbox" id="vis-agg" onchange="syncAll()" /> UCL Aggregate Badge</label>
+          <input type="text" id="in-agg" value="ARS 2 - 1 CHE (2ND LEG)" placeholder="Aggregate text" />
+        </div>
+        <div class="grid-row">
+          <label class="inline-chk"><input type="checkbox" id="vis-pen" onchange="syncAll()" /> Penalty Shootout</label>
+          <button class="btn-green" onclick="addPen('home', 'goal')">Home &#10004;</button>
+          <button class="btn-red" onclick="addPen('home', 'miss')">Home &#10006;</button>
+          <button class="btn-green" onclick="addPen('away', 'goal')">Away &#10004;</button>
+          <button class="btn-red" onclick="addPen('away', 'miss')">Away &#10006;</button>
+          <button onclick="resetPen()">Clear Pens</button>
+        </div>
+      </div>
+
+      <!-- 2. GOAL CELEBRATION BANNER -->
+      <div class="ctrl-section">
+        <div class="sec-head">
+          <h2>2. Goal Celebration Banner</h2>
+          <label class="inline-chk"><input type="checkbox" id="vis-goal" onchange="syncAll()" /> Force Show / Hide</label>
+        </div>
+        <div class="grid-row">
+          <select id="goal-team" onchange="refreshGoalScorerDropdown()" style="max-width:110px;">
+            <option value="home">Home Team</option>
+            <option value="away">Away Team</option>
+          </select>
+          <select id="goal-player"></select>
+          <label class="inline-chk"><input type="checkbox" id="goal-og" /> Own Goal (OG)</label>
+        </div>
+        <div class="grid-row">
+          <select id="goal-min-select" style="max-width:130px;"></select>
+          <input type="text" id="goal-min-custom" placeholder="Or type added time (e.g. 90+4')" />
+          <label class="inline-chk"><input type="checkbox" id="goal-add-score" checked /> +1 Score &amp; SFX</label>
+          <button class="btn-green" onclick="triggerGoalBanner()">Trigger Goal (7s)</button>
+        </div>
+      </div>
+
+      <!-- 3. VAR / DISALLOWED GOAL ALERT -->
+      <div class="ctrl-section">
+        <div class="sec-head">
+          <h2>3. VAR / Disallowed Goal Alert</h2>
+          <label class="inline-chk"><input type="checkbox" id="vis-var" onchange="syncAll()" /> Show VAR Alert</label>
+        </div>
+        <div class="grid-row">
+          <select id="var-preset" onchange="applyVarPreset()">
+            <option value="VAR CHECK IN PROGRESS|CHECKING POTENTIAL OFFSIDE">VAR Check: Offside</option>
+            <option value="VAR CHECK IN PROGRESS|CHECKING POSSIBLE PENALTY">VAR Check: Penalty</option>
+            <option value="GOAL DISALLOWED|RULED OUT FOR OFFSIDE">Goal Disallowed: Offside</option>
+            <option value="GOAL DISALLOWED|FOUL IN THE BUILD-UP">Goal Disallowed: Foul</option>
+            <option value="PENALTY AWARDED|VAR REVIEW COMPLETE">Penalty Awarded</option>
+          </select>
+          <input type="text" id="var-sub-text" value="CHECKING POTENTIAL OFFSIDE" placeholder="Custom VAR detail" />
+          <button class="btn-red" onclick="toggleVarAlert(true)">Show Alert</button>
+          <button onclick="toggleVarAlert(false)">Hide</button>
+        </div>
+      </div>
+
+      <!-- 4. STARTING XI & CARD MANAGER -->
+      <div class="ctrl-section">
+        <div class="sec-head">
+          <h2>4. Starting XI &amp; Card Manager</h2>
+          <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+            <label class="inline-chk"><input type="checkbox" id="vis-roster" checked onchange="syncAll()" /> Show Roster</label>
+            <label class="inline-chk"><input type="checkbox" id="vertical-safe" onchange="syncAll()" /> Vertical Face-Safe</label>
+            <label class="inline-chk"><input type="checkbox" id="roster-auto-cycle" checked onchange="syncAll()" /> Auto-Switch XI</label>
+            <button onclick="switchRosterNow()">Flip Team</button>
+          </div>
+        </div>
+        <div class="roster-editor-grid">
+          <div class="team-edit-box">
+            <h3>Home Starting XI &amp; Cards</h3>
+            <div id="home-xi-editor"></div>
+            <h3 style="margin-top:8px;">Home Bench</h3>
+            <textarea id="home-bench-in" rows="2" style="width:100%;" onchange="saveRostersFromInputs()">32 Neto, 15 Kiwior, 19 Trossard, 20 Jorginho, 9 Jesus</textarea>
+          </div>
+          <div class="team-edit-box">
+            <h3>Away Starting XI &amp; Cards</h3>
+            <div id="away-xi-editor"></div>
+            <h3 style="margin-top:8px;">Away Bench</h3>
+            <textarea id="away-bench-in" rows="2" style="width:100%;" onchange="saveRostersFromInputs()">12 Jorgensen, 4 Badiashile, 14 Felix, 18 Nkunku, 7 Neto</textarea>
+          </div>
+        </div>
+        <div class="grid-row" style="margin-top:8px;">
+          <button class="btn-accent" onclick="saveRostersFromInputs()">Save &amp; Update Lineups</button>
+        </div>
+      </div>
+
+      <!-- 5. SUBSTITUTION BUILDER -->
+      <div class="ctrl-section">
+        <div class="sec-head">
+          <h2>5. Substitution Builder</h2>
+          <label class="inline-chk"><input type="checkbox" id="vis-sub" onchange="syncAll()" /> Show Sub Card</label>
+        </div>
+        <div class="grid-row">
+          <select id="sub-team" onchange="refreshSubDropdowns()" style="max-width:110px;">
+            <option value="home">Home Sub</option>
+            <option value="away">Away Sub</option>
+          </select>
+          <select id="sub-off"></select>
+          <select id="sub-on"></select>
+        </div>
+        <div class="grid-row">
+          <input type="text" id="sub-min" value="65'" placeholder="Type minute (e.g. 65' or 90+2')" style="max-width:180px;" />
+          <label class="inline-chk"><input type="checkbox" id="sub-swap-roster" checked /> Swap in Live XI</label>
+          <button class="btn-accent" onclick="triggerSub()">Show Sub &amp; SFX</button>
+          <button onclick="hideSub()">Hide Sub</button>
+        </div>
+      </div>
+
+      <!-- 6. SCROLLING NEWS TICKER -->
+      <div class="ctrl-section">
+        <div class="sec-head">
+          <h2>6. Scrolling News Ticker</h2>
+          <label class="inline-chk"><input type="checkbox" id="vis-ticker" checked onchange="syncAll()" /> Show Ticker</label>
+        </div>
+        <div class="grid-row">
+          <input type="text" id="in-ticker-tag" value="WATCHALONG" style="max-width:140px;" />
+          <input type="text" id="in-ticker-text" value="WELCOME TO THE LIVE MATCH WATCHALONG! DROP YOUR SCORE PREDICTIONS IN THE CHAT • LIKE & SUBSCRIBE FOR LIVE REACTIONS!" />
+          <button class="btn-accent" onclick="syncAll()">Update Ticker</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const params = new URLSearchParams(window.location.search);
+    const isControl = params.get('control') === '1';
+
+    // Default start is 15 seconds (00:15)
+    const initialSec = params.has('sec')
+      ? Math.max(0, parseInt(params.get('sec'), 10) || 0)
+      : (params.has('min') ? Math.max(0, (parseInt(params.get('min'), 10) || 0) * 60) : 15);
+
+    let state = {
+      comp: params.get('comp') || 'LIVE',
+      home: params.get('home') || 'ARS',
+      away: params.get('away') || 'CHE',
+      hcolor: params.get('hcolor') || '#d90429',
+      acolor: params.get('acolor') || '#00509d',
+      hscore: parseInt(params.get('hscore') || '0', 10),
+      ascore: parseInt(params.get('ascore') || '0', 10),
+      period: '1H',
+      added: 0,
+      elapsedSec: initialSec,
+      running: params.get('kickoff') === '1',
+      lastEpoch: Date.now(),
+      clockSeq: 1,
+
+      visScorebug: true,
+      visAgg: false,
+      visPen: false,
+      visGoal: false,
+      visVar: false,
+      visRoster: true,
+      verticalSafe: false,
+      visSub: false,
+      visTicker: true,
+
+      aggText: 'ARS 2 - 1 CHE (2ND LEG)',
+      penHome: [],
+      penAway: [],
+
+      goalTitle: 'GOAL!',
+      goalSub: "#7 SAKA 24'",
+      goalExpiresAt: 0,
+      varTitle: 'VAR CHECK IN PROGRESS',
+      varSub: 'CHECKING POTENTIAL OFFSIDE',
+
+      activeRosterSide: 'home',
+      autoCycleRoster: true,
+      homeXI: [
+        { num: '22', name: 'Raya', yc: false, rc: false },
+        { num: '4', name: 'White', yc: false, rc: false },
+        { num: '2', name: 'Saliba', yc: false, rc: false },
+        { num: '6', name: 'Gabriel', yc: false, rc: false },
+        { num: '12', name: 'Timber', yc: false, rc: false },
+        { num: '5', name: 'Partey', yc: false, rc: false },
+        { num: '41', name: 'Rice', yc: false, rc: false },
+        { num: '8', name: 'Odegaard', yc: false, rc: false },
+        { num: '7', name: 'Saka', yc: false, rc: false },
+        { num: '11', name: 'Martinelli', yc: false, rc: false },
+        { num: '29', name: 'Havertz', yc: false, rc: false }
+      ],
+      awayXI: [
+        { num: '1', name: 'Sanchez', yc: false, rc: false },
+        { num: '27', name: 'Gusto', yc: false, rc: false },
+        { num: '29', name: 'Fofana', yc: false, rc: false },
+        { num: '6', name: 'Colwill', yc: false, rc: false },
+        { num: '3', name: 'Cucurella', yc: false, rc: false },
+        { num: '25', name: 'Caicedo', yc: false, rc: false },
+        { num: '45', name: 'Lavia', yc: false, rc: false },
+        { num: '20', name: 'Palmer', yc: false, rc: false },
+        { num: '11', name: 'Madueke', yc: false, rc: false },
+        { num: '19', name: 'Sancho', yc: false, rc: false },
+        { num: '15', name: 'Jackson', yc: false, rc: false }
+      ],
+      homeBench: [
+        { num: '32', name: 'Neto' },
+        { num: '15', name: 'Kiwior' },
+        { num: '19', name: 'Trossard' },
+        { num: '20', name: 'Jorginho' },
+        { num: '9', name: 'Jesus' }
+      ],
+      awayBench: [
+        { num: '12', name: 'Jorgensen' },
+        { num: '4', name: 'Badiashile' },
+        { num: '14', name: 'Felix' },
+        { num: '18', name: 'Nkunku' },
+        { num: '7', name: 'P. Neto' }
+      ],
+
+      subTeam: 'ARS SUBSTITUTION',
+      subMin: "65'",
+      subOn: '#19 Trossard',
+      subOff: '#11 Martinelli',
+      subExpiresAt: 0,
+
+      tickerTag: params.get('tag') || 'WATCHALONG',
+      tickerText: params.get('ticker') || 'WELCOME TO THE LIVE MATCH WATCHALONG! DROP YOUR SCORE PREDICTIONS IN THE CHAT • LIKE & SUBSCRIBE FOR LIVE REACTIONS!',
+      sfxEvent: ''
+    };
+
+    let room = params.get('room') || '';
+    let sse = null;
+    let lastPlayedSfx = '';
+
+    function playGoalSFX() {
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const now = ctx.currentTime;
+        [220, 277.18, 329.63, 440].forEach(freq => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(freq, now);
+          gain.gain.setValueAtTime(0.08, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 1.6);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now);
+          osc.stop(now + 1.6);
+        });
+      } catch (e) {}
+    }
+
+    function playSubSFX() {
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const now = ctx.currentTime;
+        [523.25, 659.25].forEach((freq, idx) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(freq, now + idx * 0.16);
+          gain.gain.setValueAtTime(0.14, now + idx * 0.16);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.16 + 0.55);
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now + idx * 0.16);
+          osc.stop(now + idx * 0.16 + 0.55);
+        });
+      } catch (e) {}
+    }
+
+    function getMatchSeconds() {
+      if (!state.running) return state.elapsedSec;
+      const diffSec = Math.max(0, Math.floor((Date.now() - state.lastEpoch) / 1000));
+      return Math.max(0, state.elapsedSec + diffSec);
+    }
+
+    function formatTime(sec) {
+      const m = Math.floor(sec / 60);
+      const s = sec % 60;
+      return String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0');
+    }
+
+    function renderOverlay() {
+      if (isControl) return;
+
+      document.body.classList.toggle('vertical-safe', !!state.verticalSafe);
+      document.getElementById('ov-scorebug').classList.toggle('hidden', !state.visScorebug);
+      document.getElementById('ov-comp').textContent = state.comp;
+      document.getElementById('ov-home').textContent = state.home;
+      document.getElementById('ov-away').textContent = state.away;
+      document.getElementById('ov-hcolor').style.background = state.hcolor;
+      document.getElementById('ov-acolor').style.background = state.acolor;
+      document.getElementById('ov-hscore').textContent = state.hscore;
+      document.getElementById('ov-ascore').textContent = state.ascore;
+      document.getElementById('ov-period').textContent = state.period;
+
+      const addedEl = document.getElementById('ov-added');
+      if (state.added > 0) {
+        addedEl.classList.remove('hidden');
+        addedEl.textContent = '+' + state.added;
+      } else {
+        addedEl.classList.add('hidden');
+      }
+
+      const hReds = state.homeXI.filter(p => p.rc).length;
+      const aReds = state.awayXI.filter(p => p.rc).length;
+      const hRedEl = document.getElementById('ov-hred');
+      const aRedEl = document.getElementById('ov-ared');
+      hRedEl.textContent = hReds;
+      hRedEl.classList.toggle('hidden', hReds === 0);
+      aRedEl.textContent = aReds;
+      aRedEl.classList.toggle('hidden', aReds === 0);
+
+      document.getElementById('ov-agg-bar').classList.toggle('hidden', !state.visAgg);
+      document.getElementById('ov-agg-text').textContent = state.aggText;
+
+      document.getElementById('ov-pen-bar').classList.toggle('hidden', !state.visPen);
+      document.getElementById('ov-pen-hname').textContent = state.home;
+      document.getElementById('ov-pen-aname').textContent = state.away;
+      renderPenDots('ov-pen-hdots', state.penHome);
+      renderPenDots('ov-pen-adots', state.penAway);
+
+      document.getElementById('ov-var-banner').classList.toggle('hidden', !state.visVar);
+      document.getElementById('ov-var-title').textContent = state.varTitle;
+      document.getElementById('ov-var-sub').textContent = state.varSub;
+
+      document.getElementById('ov-roster-panel').classList.toggle('hidden', !state.visRoster);
+      const isHomeSide = state.activeRosterSide === 'home';
+      document.getElementById('ov-roster-team').textContent = (isHomeSide ? state.home : state.away) + ' LINEUP';
+      document.getElementById('ov-roster-side').textContent = isHomeSide ? 'HOME' : 'AWAY';
+      document.getElementById('ov-roster-head').style.borderLeft = '6px solid ' + (isHomeSide ? state.hcolor : state.acolor);
+
+      const xiData = isHomeSide ? state.homeXI : state.awayXI;
+      const benchData = isHomeSide ? state.homeBench : state.awayBench;
+
+      const xiContainer = document.getElementById('ov-xi-list');
+      xiContainer.innerHTML = '';
+      xiData.forEach(p => {
+        if (!p.name.trim()) return;
+        const row = document.createElement('div');
+        row.className = 'player-row';
+        row.innerHTML = `
+          <div class="player-left">
+            <span class="p-num">${p.num}</span>
+            <span>${p.name}</span>
+          </div>
+          <div class="card-badges">
+            ${p.yc ? '<span class="badge-yc"></span>' : ''}
+            ${p.rc ? '<span class="badge-rc"></span>' : ''}
+          </div>
+        `;
+        xiContainer.appendChild(row);
+      });
+
+      document.getElementById('ov-bench-list').textContent = benchData
+        .filter(b => b.name.trim())
+        .map(b => `${b.num} ${b.name}`)
+        .join(' • ');
+
+      document.getElementById('ov-ticker-wrap').classList.toggle('hidden', !state.visTicker);
+      document.getElementById('ov-ticker-tag').textContent = state.tickerTag;
+      const tEl = document.getElementById('ov-ticker-text');
+      if (tEl.textContent !== state.tickerText) {
+        tEl.textContent = state.tickerText;
+      }
+
+      if (state.sfxEvent && state.sfxEvent !== lastPlayedSfx) {
+        lastPlayedSfx = state.sfxEvent;
+        if (state.sfxEvent.startsWith('goal_')) playGoalSFX();
+        if (state.sfxEvent.startsWith('sub_')) playSubSFX();
+      }
+    }
+
+    function renderPenDots(elId, arr) {
+      const box = document.getElementById(elId);
+      box.innerHTML = '';
+      const count = Math.max(5, arr.length);
+      for (let i = 0; i < count; i++) {
+        const dot = document.createElement('span');
+        dot.className = 'pen-dot' + (arr[i] ? ' ' + arr[i] : '');
+        box.appendChild(dot);
+      }
+    }
+
+    setInterval(() => {
+      const formatted = formatTime(getMatchSeconds());
+      if (isControl) {
+        document.getElementById('ctrl-live-clock').textContent = formatted;
+        document.getElementById('ctrl-period-badge').textContent = state.period;
+        return;
+      }
+
+      document.getElementById('ov-clock').textContent = formatted;
+
+      const now = Date.now();
+      const showGoal = state.visGoal || now < state.goalExpiresAt;
+      document.getElementById('ov-goal-banner').classList.toggle('hidden', !showGoal);
+      document.getElementById('ov-goal-title').textContent = state.goalTitle;
+      document.getElementById('ov-goal-sub').textContent = state.goalSub;
+
+      const showSub = state.visSub || now < state.subExpiresAt;
+      document.getElementById('ov-sub-card').classList.toggle('hidden', !showSub);
+      document.getElementById('ov-sub-team').textContent = state.subTeam;
+      document.getElementById('ov-sub-min').textContent = state.subMin;
+      document.getElementById('ov-sub-on').textContent = state.subOn;
+      document.getElementById('ov-sub-off').textContent = state.subOff;
+    }, 250);
+
+    setInterval(() => {
+      if (!isControl && state.visRoster && state.autoCycleRoster) {
+        state.activeRosterSide = state.activeRosterSide === 'home' ? 'away' : 'home';
+        renderOverlay();
+      }
+    }, 12000);
+
+    if (isControl) {
+      document.getElementById('overlay-stage').style.display = 'none';
+      document.getElementById('controller-stage').style.display = 'block';
+      document.getElementById('ctrl-room').value = room;
+
+      const minSel = document.getElementById('goal-min-select');
+      for (let m = 1; m <= 90; m++) {
+        const opt = document.createElement('option');
+        opt.value = m + "'";
+        opt.textContent = m + "'";
+        minSel.appendChild(opt);
+      }
+
+      buildRosterEditors();
+      refreshGoalScorerDropdown();
+      refreshSubDropdowns();
+    }
+
+    function buildRosterEditors() {
+      ['home', 'away'].forEach(side => {
+        const list = side === 'home' ? state.homeXI : state.awayXI;
+        const container = document.getElementById(side + '-xi-editor');
+        container.innerHTML = '';
+        list.forEach((p, idx) => {
+          const row = document.createElement('div');
+          row.className = 'p-edit-row';
+          row.innerHTML = `
+            <input class="num-in" type="text" value="${p.num}" onchange="updatePlayerField('${side}', ${idx}, 'num', this.value)" />
+            <input class="name-in" type="text" value="${p.name}" onchange="updatePlayerField('${side}', ${idx}, 'name', this.value)" />
+            <button style="background:${p.yc ? '#facc15' : '#334155'};color:${p.yc ? '#000' : '#fff'};" onclick="toggleCard('${side}', ${idx}, 'yc')">YC</button>
+            <button style="background:${p.rc ? '#ef233c' : '#334155'};" onclick="toggleCard('${side}', ${idx}, 'rc')">RC</button>
+          `;
+          container.appendChild(row);
+        });
+      });
+    }
+
+    function updatePlayerField(side, idx, field, val) {
+      const list = side === 'home' ? state.homeXI : state.awayXI;
+      list[idx][field] = val.trim();
+      refreshGoalScorerDropdown();
+      refreshSubDropdowns();
+    }
+
+    function toggleCard(side, idx, cardType) {
+      const list = side === 'home' ? state.homeXI : state.awayXI;
+      list[idx][cardType] = !list[idx][cardType];
+      buildRosterEditors();
+      syncAll();
+    }
+
+    function parseBenchText(txt) {
+      return txt.split(',').map(item => item.trim()).filter(Boolean).map(item => {
+        const parts = item.split(/\s+/);
+        if (parts.length > 1 && /^\d+$/.test(parts[0])) {
+          return { num: parts[0], name: parts.slice(1).join(' ') };
+        }
+        return { num: '', name: item };
+      });
+    }
+
+    function saveRostersFromInputs() {
+      state.homeBench = parseBenchText(document.getElementById('home-bench-in').value);
+      state.awayBench = parseBenchText(document.getElementById('away-bench-in').value);
+      refreshGoalScorerDropdown();
+      refreshSubDropdowns();
+      syncAll();
+    }
+
+    function refreshGoalScorerDropdown() {
+      const side = document.getElementById('goal-team').value;
+      const xi = side === 'home' ? state.homeXI : state.awayXI;
+      const bench = side === 'home' ? state.homeBench : state.awayBench;
+      const sel = document.getElementById('goal-player');
+      sel.innerHTML = '';
+
+      [...xi, ...bench].forEach(p => {
+        if (!p.name.trim()) return;
+        const label = (p.num ? '#' + p.num + ' ' : '') + p.name;
+        const opt = document.createElement('option');
+        opt.value = label;
+        opt.textContent = label;
+        sel.appendChild(opt);
+      });
+    }
+
+    function refreshSubDropdowns() {
+      const side = document.getElementById('sub-team').value;
+      const xi = side === 'home' ? state.homeXI : state.awayXI;
+      const bench = side === 'home' ? state.homeBench : state.awayBench;
+      const offSel = document.getElementById('sub-off');
+      const onSel = document.getElementById('sub-on');
+      offSel.innerHTML = '';
+      onSel.innerHTML = '';
+
+      xi.forEach((p, idx) => {
+        if (!p.name.trim()) return;
+        const opt = document.createElement('option');
+        opt.value = idx;
+        opt.textContent = `OUT: #${p.num} ${p.name}`;
+        offSel.appendChild(opt);
+      });
+
+      bench.forEach((p, idx) => {
+        if (!p.name.trim()) return;
+        const opt = document.createElement('option');
+        opt.value = idx;
+        opt.textContent = `IN: #${p.num} ${p.name}`;
+        onSel.appendChild(opt);
+      });
+    }
+
+    function adjustScore(side, delta) {
+      if (side === 'home') state.hscore = Math.max(0, state.hscore + delta);
+      else state.ascore = Math.max(0, state.ascore + delta);
+      syncAll();
+    }
+
+    // Clock commands explicitly sync period, clockSeq, lastEpoch, elapsedSec, and running
+    function clockCmd(cmd) {
+      const current = getMatchSeconds();
+      state.clockSeq = (state.clockSeq || 0) + 1;
+      if (cmd === 'start') {
+        state.elapsedSec = current;
+        state.lastEpoch = Date.now();
+        state.running = true;
+      } else if (cmd === 'pause') {
+        state.elapsedSec = current;
+        state.lastEpoch = Date.now();
+        state.running = false;
+      } else if (cmd === 'secondhalf') {
+        state.elapsedSec = 45 * 60;
+        state.lastEpoch = Date.now();
+        state.running = true;
+        state.period = '2H';
+        document.getElementById('in-period').value = '2H';
+      } else if (cmd === 'reset') {
+        state.elapsedSec = 15;
+        state.lastEpoch = Date.now();
+        state.running = false;
+        state.added = 0;
+        document.getElementById('in-added').value = '0';
+      }
+      document.getElementById('ctrl-live-clock').textContent = formatTime(state.elapsedSec);
+      document.getElementById('ctrl-period-badge').textContent = state.period;
+      syncAll();
+    }
+
+    function setClockMin() {
+      const m = parseInt(document.getElementById('in-setmin').value || '0', 10);
+      state.elapsedSec = Math.max(0, m * 60);
+      state.lastEpoch = Date.now();
+      state.clockSeq = (state.clockSeq || 0) + 1;
+      document.getElementById('ctrl-live-clock').textContent = formatTime(state.elapsedSec);
+      syncAll();
+    }
+
+    function addPen(side, res) {
+      if (side === 'home') state.penHome.push(res);
+      else state.penAway.push(res);
+      syncAll();
+    }
+
+    function resetPen() {
+      state.penHome = [];
+      state.penAway = [];
+      syncAll();
+    }
+
+    function triggerGoalBanner() {
+      const side = document.getElementById('goal-team').value;
+      const scorer = document.getElementById('goal-player').value || 'GOAL SCORER';
+      const isOG = document.getElementById('goal-og').checked;
+      const customMin = document.getElementById('goal-min-custom').value.trim();
+      const chosenMin = customMin || document.getElementById('goal-min-select').value;
+      const teamName = side === 'home' ? state.home : state.away;
+
+      state.goalTitle = `GOAL! ${teamName}`;
+      state.goalSub = `${scorer.toUpperCase()} ${isOG ? '(OG) ' : ''}${chosenMin}`;
+      state.goalExpiresAt = Date.now() + 7000;
+      state.sfxEvent = 'goal_' + Date.now();
+
+      if (document.getElementById('goal-add-score').checked) {
+        if (side === 'home') state.hscore += 1;
+        else state.ascore += 1;
+      }
+      playGoalSFX();
+      syncAll();
+    }
+
+    function applyVarPreset() {
+      const parts = document.getElementById('var-preset').value.split('|');
+      state.varTitle = parts[0];
+      document.getElementById('var-sub-text').value = parts[1] || '';
+    }
+
+    function toggleVarAlert(show) {
+      document.getElementById('vis-var').checked = show;
+      applyVarPreset();
+      state.varSub = document.getElementById('var-sub-text').value.toUpperCase();
+      syncAll();
+    }
+
+    function switchRosterNow() {
+      state.activeRosterSide = state.activeRosterSide === 'home' ? 'away' : 'home';
+      syncAll();
+    }
+
+    function triggerSub() {
+      const side = document.getElementById('sub-team').value;
+      const xi = side === 'home' ? state.homeXI : state.awayXI;
+      const bench = side === 'home' ? state.homeBench : state.awayBench;
+      const offIdx = parseInt(document.getElementById('sub-off').value || '0', 10);
+      const onIdx = parseInt(document.getElementById('sub-on').value || '0', 10);
+
+      const pOff = xi[offIdx];
+      const pOn = bench[onIdx];
+      if (!pOff || !pOn) return;
+
+      state.subTeam = (side === 'home' ? state.home : state.away) + ' SUBSTITUTION';
+      state.subMin = document.getElementById('sub-min').value.trim() || "65'";
+      state.subOn = `#${pOn.num} ${pOn.name}`;
+      state.subOff = `#${pOff.num} ${pOff.name}`;
+      state.subExpiresAt = Date.now() + 8000;
+      state.sfxEvent = 'sub_' + Date.now();
+
+      if (document.getElementById('sub-swap-roster').checked) {
+        xi[offIdx] = { num: pOn.num, name: pOn.name, yc: false, rc: false };
+        bench[onIdx] = { num: pOff.num, name: pOff.name };
+        document.getElementById(side + '-bench-in').value = bench.map(b => `${b.num} ${b.name}`).join(', ');
+        buildRosterEditors();
+        refreshGoalScorerDropdown();
+        refreshSubDropdowns();
+      }
+
+      playSubSFX();
+      syncAll();
+    }
+
+    function hideSub() {
+      document.getElementById('vis-sub').checked = false;
+      state.subExpiresAt = 0;
+      syncAll();
+    }
+
+    // ================= CLOUD RELAY SYNC (ntfy.sh) =================
+    function applyIncomingPayload(rawMsg) {
+      if (!rawMsg) return;
+      const incoming = JSON.parse(rawMsg);
+      const prevSeq = state.clockSeq || 0;
+      const nextSeq = incoming.clockSeq || 0;
+      state = { ...state, ...incoming };
+      // Anchor local clock cleanly on incoming clock updates so 45:00 & Start work reliably
+      if (nextSeq >= prevSeq) {
+        state.lastEpoch = Date.now();
+      }
+      renderOverlay();
+    }
+
+    function subscribeRoom(r) {
+      if (!r) return;
+      if (sse) sse.close();
+      const topic = 'prism_pack_' + r.replace(/[^a-zA-Z0-9_-]/g, '');
+      sse = new EventSource(`https://ntfy.sh/${topic}/sse`);
+      sse.onmessage = (ev) => {
+        try {
+          const outer = JSON.parse(ev.data);
+          if (outer && outer.message) {
+            applyIncomingPayload(outer.message);
+          }
+        } catch (err) {}
+      };
+      // Lightweight fallback poll every 2.5s in case PRISM WebView drops SSE
+      if (!isControl) {
+        clearInterval(window._pollTimer);
+        window._pollTimer = setInterval(async () => {
+          try {
+            const res = await fetch(`https://ntfy.sh/${topic}/json?poll=1&since=30s`);
+            const txt = await res.text();
+            const lines = txt.trim().split('\n').filter(Boolean);
+            for (let i = lines.length - 1; i >= 0; i--) {
+              const obj = JSON.parse(lines[i]);
+              if (obj.event === 'message' && obj.message) {
+                const parsed = JSON.parse(obj.message);
+                if ((parsed.clockSeq || 0) > (state.clockSeq || 0) || parsed.sfxEvent !== lastPlayedSfx) {
+                  applyIncomingPayload(obj.message);
+                  break;
+                }
+              }
+            }
+          } catch (e) {}
+        }, 2500);
+      }
+    }
+
+    function connectRoom() {
+      room = document.getElementById('ctrl-room').value.trim();
+      if (!room) return;
+      document.getElementById('ctrl-status').textContent = 'Synced to Room: ' + room;
+      syncAll();
+    }
+
+    async function syncAll() {
+      if (isControl) {
+        state.comp = document.getElementById('in-comp').value || 'LIVE';
+        state.home = document.getElementById('in-home').value || 'HOME';
+        state.away = document.getElementById('in-away').value || 'AWAY';
+        state.hcolor = document.getElementById('in-hcolor').value;
+        state.acolor = document.getElementById('in-acolor').value;
+        state.period = document.getElementById('in-period').value;
+        state.added = parseInt(document.getElementById('in-added').value || '0', 10);
+
+        state.visScorebug = document.getElementById('vis-scorebug').checked;
+        state.visAgg = document.getElementById('vis-agg').checked;
+        state.aggText = document.getElementById('in-agg').value;
+        state.visPen = document.getElementById('vis-pen').checked;
+
+        state.visGoal = document.getElementById('vis-goal').checked;
+        state.visVar = document.getElementById('vis-var').checked;
+        state.varSub = document.getElementById('var-sub-text').value.toUpperCase();
+
+        state.visRoster = document.getElementById('vis-roster').checked;
+        state.verticalSafe = document.getElementById('vertical-safe').checked;
+        state.autoCycleRoster = document.getElementById('roster-auto-cycle').checked;
+        state.visSub = document.getElementById('vis-sub').checked;
+
+        state.visTicker = document.getElementById('vis-ticker').checked;
+        state.tickerTag = document.getElementById('in-ticker-tag').value || 'WATCHALONG';
+        state.tickerText = document.getElementById('in-ticker-text').value || '';
+      }
+
+      if (!room) return;
+      const topic = 'prism_pack_' + room.replace(/[^a-zA-Z0-9_-]/g, '');
+      await fetch(`https://ntfy.sh/${topic}`, {
+        method: 'POST',
+        body: JSON.stringify(state)
+      });
+    }
+
+    renderOverlay();
+    if (room) subscribeRoom(room);
+  </script>
+</body>
+</html>
