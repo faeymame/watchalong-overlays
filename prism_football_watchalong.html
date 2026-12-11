@@ -1,0 +1,2496 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Prism Live Studio 9:16 Football Watchalong Overlay & Control Dock</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- PeerJS for Cross-Browser / Cross-Sandbox WebRTC Sync (PRISM Web Widget <-> Control Dock) -->
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <!-- Broadcast Typography: Barlow Condensed, Oswald & Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:ital,wght@0,600;0,700;0,800;0,900;1,800&family=Inter:wght@500;600;700;800&family=Oswald:wght@600;700&display=swap" rel="stylesheet">
+
+  <style>
+    :root {
+      --font-broadcast: 'Barlow Condensed', 'Oswald', sans-serif;
+      --font-ui: 'Inter', sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      padding: 0;
+      font-family: var(--font-ui);
+      background-color: #090d16;
+      color: #f8fafc;
+      overflow-x: hidden;
+    }
+
+    /* Transparent mode when in Prism Live Studio Overlay View */
+    body.overlay-transparent {
+      background-color: transparent !important;
+      overflow: hidden !important;
+    }
+
+    body.overlay-chroma {
+      background-color: #00b140 !important;
+      overflow: hidden !important;
+    }
+
+    body.overlay-studio-dark {
+      background: radial-gradient(circle at 50% 30%, #1e293b 0%, #090d16 100%) !important;
+      overflow: hidden !important;
+    }
+
+    .font-broadcast {
+      font-family: var(--font-broadcast);
+      letter-spacing: 0.02em;
+    }
+
+    /* Ultra-legible broadcast text outline & shadow */
+    .text-shadow-broadcast {
+      text-shadow: 0 2px 6px rgba(0, 0, 0, 0.94), 0 0 2px rgba(0, 0, 0, 0.98);
+    }
+
+    .text-shadow-heavy {
+      text-shadow: 0 3px 10px rgba(0, 0, 0, 0.96), 0 1px 2px rgba(0, 0, 0, 1);
+    }
+
+    /* 9:16 Aspect Container for Full Overlay Mode */
+    .overlay-stage-wrapper {
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      position: relative;
+    }
+
+    .canvas-9-16 {
+      position: relative;
+      width: min(100vw, calc(100vh * 9 / 16));
+      height: min(100vh, calc(100vw * 16 / 9));
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      user-select: none;
+    }
+
+    /* Mini 9:16 Live Preview Container inside Control Dock */
+    .mini-preview-frame {
+      position: relative;
+      width: 270px;
+      height: 480px;
+      border-radius: 18px;
+      overflow: hidden;
+      border: 2px solid #334155;
+      box-shadow: 0 20px 45px rgba(0, 0, 0, 0.75);
+      flex-shrink: 0;
+    }
+
+    .mini-preview-inner {
+      width: 540px;
+      height: 960px;
+      transform: scale(0.5);
+      transform-origin: top left;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 28px 14px 40px 14px;
+      user-select: none;
+    }
+
+    /* Broadcast Animations */
+    @keyframes bannerPopIn {
+      0% {
+        opacity: 0;
+        transform: translateY(-24px) scale(0.92);
+      }
+      65% {
+        opacity: 1;
+        transform: translateY(3px) scale(1.02);
+      }
+      100% {
+        opacity: 1;
+        transform: translateY(0) scale(1);
+      }
+    }
+
+    @keyframes goalPulse {
+      0%, 100% {
+        box-shadow: 0 0 0 0 rgba(250, 204, 21, 0.75), 0 14px 32px rgba(0, 0, 0, 0.85);
+      }
+      50% {
+        box-shadow: 0 0 0 10px rgba(250, 204, 21, 0), 0 18px 38px rgba(0, 0, 0, 0.95);
+      }
+    }
+
+    @keyframes varFlash {
+      0%, 100% { opacity: 1; }
+      50% { opacity: 0.76; }
+    }
+
+    @keyframes teamFlipIn {
+      0% {
+        opacity: 0;
+        transform: translateX(-18px);
+      }
+      100% {
+        opacity: 1;
+        transform: translateX(0);
+      }
+    }
+
+    .animate-banner-in {
+      animation: bannerPopIn 0.42s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    .animate-goal-glow {
+      animation: bannerPopIn 0.42s cubic-bezier(0.16, 1, 0.3, 1) forwards, goalPulse 1.6s infinite;
+    }
+
+    .animate-var-pulse {
+      animation: bannerPopIn 0.35s ease-out forwards, varFlash 1.4s infinite;
+    }
+
+    .animate-lineup-left {
+      animation: teamFlipIn 0.38s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+
+    /* Smooth Continuous Marquee Ticker */
+    .ticker-track {
+      display: flex;
+      width: max-content;
+      will-change: transform;
+      animation: marqueeScroll var(--ticker-duration, 26s) linear infinite;
+    }
+
+    @keyframes marqueeScroll {
+      0% {
+        transform: translateX(0%);
+      }
+      100% {
+        transform: translateX(-50%);
+      }
+    }
+
+    /* Custom Scrollbar for Control Dock */
+    ::-webkit-scrollbar {
+      width: 7px;
+      height: 7px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #0f172a;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #334155;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #475569;
+    }
+
+    /* Toggle Switch Styling */
+    .toggle-checkbox:checked {
+      right: 0;
+      border-color: #10b981;
+    }
+    .toggle-checkbox:checked + .toggle-label {
+      background-color: #10b981;
+    }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+
+  <script>
+    /**
+     * PRISM LIVE STUDIO 9:16 FOOTBALL WATCHALONG OVERLAY & CONTROL DOCK
+     * Multi-layer sync engine:
+     * 1) PeerJS WebRTC Relay (`saes-prism-<roomId>`) for cross-sandbox PRISM Web Widgets & mobile/desktop browsers
+     * 2) URL Hash Snapshot (`#state=...`) for instant zero-latency initial state even offline
+     * 3) BroadcastChannel + localStorage for instant same-browser preview tabs
+     */
+
+    const STORAGE_KEY = 'prism_football_watchalong_state_v2';
+    const ROOM_STORAGE_KEY = 'prism_football_watchalong_room_v2';
+    const CHANNEL_NAME = 'prism_football_watchalong_channel_v2';
+    const PEER_PREFIX = 'saes-prism-';
+    const broadcastChannel = ('BroadcastChannel' in window) ? new BroadcastChannel(CHANNEL_NAME) : null;
+
+    // Default realistic squads for immediate broadcast readiness
+    const DEFAULT_HOME_XI = [
+      { id: 'h1', num: '1', name: 'Raya', card: 'none', subbedOut: false },
+      { id: 'h2', num: '4', name: 'White', card: 'none', subbedOut: false },
+      { id: 'h3', num: '2', name: 'Saliba', card: 'none', subbedOut: false },
+      { id: 'h4', num: '6', name: 'Gabriel', card: 'yellow', subbedOut: false },
+      { id: 'h5', num: '12', name: 'Timber', card: 'none', subbedOut: false },
+      { id: 'h6', num: '41', name: 'Rice', card: 'none', subbedOut: false },
+      { id: 'h7', num: '8', name: 'Odegaard', card: 'none', subbedOut: false },
+      { id: 'h8', num: '23', name: 'Merino', card: 'none', subbedOut: false },
+      { id: 'h9', num: '7', name: 'Saka', card: 'none', subbedOut: false },
+      { id: 'h10', num: '29', name: 'Havertz', card: 'none', subbedOut: false },
+      { id: 'h11', num: '11', name: 'Martinelli', card: 'none', subbedOut: false }
+    ];
+
+    const DEFAULT_HOME_BENCH = [
+      { id: 'hb1', num: '32', name: 'Neto', card: 'none' },
+      { id: 'hb2', num: '15', name: 'Kiwior', card: 'none' },
+      { id: 'hb3', num: '17', name: 'Zinchenko', card: 'none' },
+      { id: 'hb4', num: '20', name: 'Jorginho', card: 'none' },
+      { id: 'hb5', num: '5', name: 'Partey', card: 'none' },
+      { id: 'hb6', num: '19', name: 'Trossard', card: 'none' },
+      { id: 'hb7', num: '9', name: 'G. Jesus', card: 'none' },
+      { id: 'hb8', num: '30', name: 'Sterling', card: 'none' },
+      { id: 'hb9', num: '53', name: 'Nwaneri', card: 'none' }
+    ];
+
+    const DEFAULT_AWAY_XI = [
+      { id: 'a1', num: '1', name: 'Courtois', card: 'none', subbedOut: false },
+      { id: 'a2', num: '2', name: 'Carvajal', card: 'yellow', subbedOut: false },
+      { id: 'a3', num: '3', name: 'Militao', card: 'none', subbedOut: false },
+      { id: 'a4', num: '22', name: 'Rudiger', card: 'none', subbedOut: false },
+      { id: 'a5', num: '23', name: 'Mendy', card: 'none', subbedOut: false },
+      { id: 'a6', num: '14', name: 'Tchouameni', card: 'none', subbedOut: false },
+      { id: 'a7', num: '8', name: 'Valverde', card: 'none', subbedOut: false },
+      { id: 'a8', num: '5', name: 'Bellingham', card: 'none', subbedOut: false },
+      { id: 'a9', num: '11', name: 'Rodrygo', card: 'none', subbedOut: false },
+      { id: 'a10', num: '9', name: 'Mbappe', card: 'none', subbedOut: false },
+      { id: 'a11', num: '7', name: 'Vinicius Jr', card: 'none', subbedOut: false }
+    ];
+
+    const DEFAULT_AWAY_BENCH = [
+      { id: 'ab1', num: '13', name: 'Lunin', card: 'none' },
+      { id: 'ab2', num: '17', name: 'Vazquez', card: 'none' },
+      { id: 'ab3', num: '20', name: 'Fran Garcia', card: 'none' },
+      { id: 'ab4', num: '6', name: 'Camavinga', card: 'none' },
+      { id: 'ab5', num: '10', name: 'Modric', card: 'none' },
+      { id: 'ab6', num: '15', name: 'Arda Guler', card: 'none' },
+      { id: 'ab7', num: '19', name: 'Ceballos', card: 'none' },
+      { id: 'ab8', num: '21', name: 'Brahim', card: 'none' },
+      { id: 'ab9', num: '16', name: 'Endrick', card: 'none' }
+    ];
+
+    const DEFAULT_STATE = {
+      // 1. Scoreboard & Knockout/Aggregate Extras
+      scoreboardVisible: true,
+      topBannerVisible: true,
+      topBannerText: 'CHAMPIONS LEAGUE QUARTER-FINAL • LIVE WATCHALONG',
+      homeName: 'ARSENAL',
+      homeCode: 'ARS',
+      homeColor: '#EF0107',
+      homeScore: 2,
+      awayName: 'REAL MADRID',
+      awayCode: 'RMA',
+      awayColor: '#FBBF24',
+      awayScore: 1,
+
+      // Champions League Two-Leg Aggregate Badge
+      aggregateVisible: true,
+      firstLegHome: 1,
+      firstLegAway: 1,
+
+      // Penalty Shootout Tracker Bar
+      penaltiesVisible: false,
+      homePens: ['scored', 'scored', 'missed', 'scored', 'pending'],
+      awayPens: ['scored', 'missed', 'scored', 'scored', 'pending'],
+
+      // 2. Clock & Match Format (1:1 Real-Time Clock via timestamp delta)
+      clockVisible: true,
+      matchFormat: 'UCL Knockout',
+      period: '2H',
+      addedTime: 4,
+      clockRunning: false,
+      clockElapsedSec: 4032, // 67:12 default
+      clockLastStartedAt: null, // Epoch ms when started
+
+      // 3. Goal Celebration Banner
+      goalBannerVisible: false,
+      goalBannerExpiresAt: 0,
+      goalDurationSec: 6,
+      goalAutoSound: true,
+      goalForm: {
+        team: 'home',
+        scorer: 'Saka',
+        customScorer: '',
+        isOwnGoal: false,
+        minuteDropdown: "68'",
+        minuteCustom: ''
+      },
+      activeGoal: {
+        team: 'home',
+        scorer: 'Saka',
+        isOwnGoal: false,
+        minute: "68'",
+        homeCode: 'ARS',
+        awayCode: 'RMA',
+        homeScore: 2,
+        awayScore: 1,
+        color: '#EF0107'
+      },
+
+      // 4. VAR / Disallowed Goal Alert
+      varVisible: false,
+      varExpiresAt: 0,
+      varAutoHide: false,
+      varType: 'check', // 'check' | 'disallowed' | 'stands' | 'penalty'
+      varTitle: 'VAR CHECK',
+      varSubtitle: 'CHECKING POSSIBLE OFFSIDE IN BUILD-UP',
+
+      // 5. Starting XI & Card Manager
+      lineupVisible: true,
+      lineupViewMode: 'auto', // 'auto' | 'home' | 'away'
+      lineupActiveTeam: 'home', // 'home' | 'away'
+      lineupCycleSec: 12,
+      homeXI: DEFAULT_HOME_XI,
+      homeBench: DEFAULT_HOME_BENCH,
+      awayXI: DEFAULT_AWAY_XI,
+      awayBench: DEFAULT_AWAY_BENCH,
+
+      // 6. Substitution Builder
+      subBannerVisible: false,
+      subBannerExpiresAt: 0,
+      subDurationSec: 6,
+      subAutoSound: true,
+      subAutoSwapLineup: true,
+      subForm: {
+        team: 'home',
+        outId: 'h11',
+        inId: 'hb6',
+        minute: "72'"
+      },
+      activeSub: {
+        team: 'home',
+        teamCode: 'ARS',
+        teamColor: '#EF0107',
+        outName: 'Martinelli',
+        outNum: '11',
+        inName: 'Trossard',
+        inNum: '19',
+        minute: "72'"
+      },
+
+      // 7. Scrolling News Ticker
+      tickerVisible: true,
+      tickerBadge: 'WATCHALONG LIVE',
+      tickerSpeedSec: 26,
+      tickerItems: [
+        'WELCOME TO THE LIVE WATCHALONG! DROP YOUR SCORE PREDICTIONS IN THE CHAT',
+        'UCL NIGHT: WINNER ADVANCES TO THE SEMI-FINALS ON AGGREGATE',
+        'HIT LIKE & SUBSCRIBE FOR LIVE REACTIONS, TACTICAL BREAKDOWNS & FULL-TIME RATINGS',
+        'SECOND HALF UNDERWAY — INTENSITY RISING AT THE EMIRATES'
+      ],
+
+      // Audio & Backdrop Settings
+      sfxMuted: false,
+      sfxVolume: 0.75,
+      overlayBackdrop: 'transparent', // 'transparent' | 'studio' | 'chroma'
+      lastUpdated: Date.now()
+    };
+
+    // =========================================================================
+    // URL HASH SNAPSHOT ENCODER / DECODER (UTF-8 SAFE)
+    // =========================================================================
+    function encodeStateToHash(st) {
+      try {
+        const json = JSON.stringify(st);
+        const bytes = new TextEncoder().encode(json);
+        let binary = '';
+        for (let i = 0; i < bytes.length; i++) {
+          binary += String.fromCharCode(bytes[i]);
+        }
+        return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+      } catch (e) {
+        return '';
+      }
+    }
+
+    function decodeStateFromHash(hashStr) {
+      try {
+        if (!hashStr) return null;
+        const match = hashStr.match(/state=([A-Za-z0-9\-_]+)/);
+        if (!match || !match[1]) return null;
+        let b64 = match[1].replace(/-/g, '+').replace(/_/g, '/');
+        while (b64.length % 4) b64 += '=';
+        const binary = atob(b64);
+        const bytes = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i++) {
+          bytes[i] = binary.charCodeAt(i);
+        }
+        const json = new TextDecoder().decode(bytes);
+        return JSON.parse(json);
+      } catch (e) {
+        console.warn('Could not decode #state hash snapshot:', e);
+        return null;
+      }
+    }
+
+    function mergeWithDefaultState(rawObj) {
+      if (!rawObj || typeof rawObj !== 'object') return structuredClone(DEFAULT_STATE);
+      return {
+        ...structuredClone(DEFAULT_STATE),
+        ...rawObj,
+        goalForm: { ...DEFAULT_STATE.goalForm, ...(rawObj.goalForm || {}) },
+        activeGoal: { ...DEFAULT_STATE.activeGoal, ...(rawObj.activeGoal || {}) },
+        subForm: { ...DEFAULT_STATE.subForm, ...(rawObj.subForm || {}) },
+        activeSub: { ...DEFAULT_STATE.activeSub, ...(rawObj.activeSub || {}) }
+      };
+    }
+
+    // Generate or restore persistent Room ID (e.g., prism-482910)
+    function getOrCreateRoomId() {
+      const params = new URLSearchParams(window.location.search);
+      const urlSync = (params.get('sync') || '').trim();
+      if (urlSync) {
+        try { localStorage.setItem(ROOM_STORAGE_KEY, urlSync); } catch (e) {}
+        return urlSync;
+      }
+      try {
+        const saved = localStorage.getItem(ROOM_STORAGE_KEY);
+        if (saved && saved.trim()) return saved.trim();
+      } catch (e) {}
+      const randomDigits = Math.floor(100000 + Math.random() * 900000);
+      const generated = `prism-${randomDigits}`;
+      try { localStorage.setItem(ROOM_STORAGE_KEY, generated); } catch (e) {}
+      return generated;
+    }
+
+    let roomId = getOrCreateRoomId();
+
+    function detectInitialMode() {
+      const params = new URLSearchParams(window.location.search);
+      const hash = window.location.hash.toLowerCase();
+      const qMode = (params.get('mode') || '').toLowerCase();
+      if (qMode === 'overlay' || hash.startsWith('#overlay')) return 'overlay';
+      return 'control';
+    }
+
+    let viewMode = detectInitialMode();
+
+    function loadInitialState() {
+      // 1. Check URL #state=... snapshot first (essential for isolated PRISM Web Widget initial load)
+      const fromHash = decodeStateFromHash(window.location.hash);
+      if (fromHash) {
+        return mergeWithDefaultState(fromHash);
+      }
+      // 2. Fallback to localStorage
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) return mergeWithDefaultState(JSON.parse(raw));
+      } catch (e) {}
+      return structuredClone(DEFAULT_STATE);
+    }
+
+    let state = loadInitialState();
+    let controlLineupTab = 'home';
+    let bulkModalTeam = null;
+
+    // =========================================================================
+    // PEERJS WEBRTC CROSS-SANDBOX SYNC ENGINE
+    // =========================================================================
+    let peerInstance = null;
+    let hostConnections = new Map(); // Control mode: Map<peerId, DataConnection>
+    let clientConnection = null;     // Overlay mode: DataConnection to Control Host
+    let peerStatus = 'connecting';   // 'connecting' | 'ready' | 'connected' | 'offline'
+    let reconnectTimer = null;
+    let reconnectAttempt = 0;
+    let overlaySyncToastVisible = false;
+    let overlaySyncToastTimer = null;
+
+    function triggerOverlaySyncedBadge() {
+      overlaySyncToastVisible = true;
+      clearTimeout(overlaySyncToastTimer);
+      overlaySyncToastTimer = setTimeout(() => {
+        overlaySyncToastVisible = false;
+        renderApp();
+      }, 2200);
+      renderApp();
+    }
+
+    function destroyPeer() {
+      clearTimeout(reconnectTimer);
+      hostConnections.forEach((conn) => {
+        try { conn.close(); } catch (e) {}
+      });
+      hostConnections.clear();
+      if (clientConnection) {
+        try { clientConnection.close(); } catch (e) {}
+        clientConnection = null;
+      }
+      if (peerInstance) {
+        try { peerInstance.destroy(); } catch (e) {}
+        peerInstance = null;
+      }
+    }
+
+    function broadcastToWebRTCClients(payloadState) {
+      if (viewMode !== 'control' || hostConnections.size === 0) return;
+      const msg = { type: 'STATE_SYNC', state: payloadState, sentAt: Date.now() };
+      hostConnections.forEach((conn, pid) => {
+        if (conn && conn.open) {
+          try {
+            conn.send(msg);
+          } catch (e) {
+            hostConnections.delete(pid);
+          }
+        } else {
+          hostConnections.delete(pid);
+        }
+      });
+    }
+
+    function initPeerSync() {
+      destroyPeer();
+
+      if (typeof window.Peer === 'undefined') {
+        peerStatus = 'offline';
+        renderApp();
+        return;
+      }
+
+      peerStatus = 'connecting';
+      renderApp();
+
+      if (viewMode === 'control') {
+        // CONTROL DOCK ACTS AS PEERJS HOST (`saes-prism-<roomId>`)
+        const hostId = `${PEER_PREFIX}${roomId}`;
+        try {
+          peerInstance = new Peer(hostId, { debug: 0 });
+        } catch (e) {
+          peerStatus = 'offline';
+          renderApp();
+          return;
+        }
+
+        peerInstance.on('open', () => {
+          peerStatus = hostConnections.size > 0 ? 'connected' : 'ready';
+          reconnectAttempt = 0;
+          renderApp();
+        });
+
+        peerInstance.on('connection', (conn) => {
+          conn.on('open', () => {
+            hostConnections.set(conn.peer, conn);
+            peerStatus = 'connected';
+            // Immediately push full current state + clock to newly connected PRISM widget
+            try {
+              conn.send({ type: 'STATE_SYNC', state, sentAt: Date.now() });
+            } catch (e) {}
+            renderApp();
+          });
+
+          conn.on('data', (data) => {
+            if (data && data.type === 'REQUEST_STATE') {
+              try {
+                conn.send({ type: 'STATE_SYNC', state, sentAt: Date.now() });
+              } catch (e) {}
+            }
+          });
+
+          conn.on('close', () => {
+            hostConnections.delete(conn.peer);
+            peerStatus = hostConnections.size > 0 ? 'connected' : 'ready';
+            renderApp();
+          });
+
+          conn.on('error', () => {
+            hostConnections.delete(conn.peer);
+            peerStatus = hostConnections.size > 0 ? 'connected' : 'ready';
+            renderApp();
+          });
+        });
+
+        peerInstance.on('disconnected', () => {
+          peerStatus = 'offline';
+          renderApp();
+          schedulePeerReconnect();
+        });
+
+        peerInstance.on('error', (err) => {
+          console.warn('PeerJS Host error:', err?.type || err);
+          if (err && err.type === 'unavailable-id') {
+            // Another Control Dock tab is holding this ID; stay in local/offline relay fallback
+            peerStatus = 'offline';
+          } else {
+            peerStatus = 'offline';
+            schedulePeerReconnect();
+          }
+          renderApp();
+        });
+
+      } else {
+        // OVERLAY MODE CONNECTS AS CLIENT TO `saes-prism-<roomId>`
+        try {
+          peerInstance = new Peer(undefined, { debug: 0 });
+        } catch (e) {
+          peerStatus = 'offline';
+          renderApp();
+          return;
+        }
+
+        peerInstance.on('open', () => {
+          connectOverlayToHost();
+        });
+
+        peerInstance.on('disconnected', () => {
+          peerStatus = 'offline';
+          schedulePeerReconnect();
+        });
+
+        peerInstance.on('error', () => {
+          peerStatus = 'offline';
+          schedulePeerReconnect();
+        });
+      }
+    }
+
+    function connectOverlayToHost() {
+      if (!peerInstance || peerInstance.destroyed || viewMode !== 'overlay') return;
+      const targetHostId = `${PEER_PREFIX}${roomId}`;
+      try {
+        const conn = peerInstance.connect(targetHostId, { reliable: true });
+        clientConnection = conn;
+
+        conn.on('open', () => {
+          peerStatus = 'connected';
+          reconnectAttempt = 0;
+          conn.send({ type: 'REQUEST_STATE' });
+          triggerOverlaySyncedBadge();
+        });
+
+        conn.on('data', (data) => {
+          if (data && data.type === 'STATE_SYNC' && data.state) {
+            state = mergeWithDefaultState(data.state);
+            try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
+            renderApp();
+          }
+        });
+
+        conn.on('close', () => {
+          peerStatus = 'offline';
+          schedulePeerReconnect();
+        });
+
+        conn.on('error', () => {
+          peerStatus = 'offline';
+          schedulePeerReconnect();
+        });
+      } catch (e) {
+        peerStatus = 'offline';
+        schedulePeerReconnect();
+      }
+    }
+
+    function schedulePeerReconnect() {
+      clearTimeout(reconnectTimer);
+      const delay = Math.min(15000, 1200 * Math.pow(1.6, reconnectAttempt));
+      reconnectAttempt++;
+      reconnectTimer = setTimeout(() => {
+        if (viewMode === 'overlay' && peerInstance && !peerInstance.disconnected && !peerInstance.destroyed) {
+          connectOverlayToHost();
+        } else {
+          initPeerSync();
+        }
+      }, delay);
+    }
+
+    // Periodic gentle heartbeat from Control Dock so PRISM Web Widgets never drift
+    setInterval(() => {
+      if (viewMode === 'control' && hostConnections.size > 0) {
+        broadcastToWebRTCClients(state);
+      }
+    }, 3000);
+
+    // =========================================================================
+    // UNIFIED STATE COMMIT & MULTI-CHANNEL DISPATCH
+    // =========================================================================
+    function commitState(partialUpdate, skipBroadcast = false) {
+      state = {
+        ...state,
+        ...partialUpdate,
+        lastUpdated: Date.now()
+      };
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      } catch (e) {}
+
+      if (!skipBroadcast) {
+        if (broadcastChannel) {
+          broadcastChannel.postMessage({ type: 'STATE_SYNC', state });
+        }
+        broadcastToWebRTCClients(state);
+      }
+      renderApp();
+    }
+
+    function updateRoomId(newRoomIdRaw) {
+      const cleaned = (newRoomIdRaw || '').trim().replace(/[^a-zA-Z0-9\-_]/g, '');
+      if (!cleaned) return;
+      roomId = cleaned;
+      try { localStorage.setItem(ROOM_STORAGE_KEY, roomId); } catch (e) {}
+      initPeerSync();
+      renderApp();
+      showToast(`Room ID set to "${roomId}". Copy updated PRISM Overlay URL if changed.`);
+    }
+
+    function generateNewRoomId() {
+      const randomDigits = Math.floor(100000 + Math.random() * 900000);
+      updateRoomId(`prism-${randomDigits}`);
+    }
+
+    function pushSnapshotNow() {
+      commitState({ lastUpdated: Date.now() });
+      showToast(hostConnections.size > 0
+        ? `Snapshot pushed to ${hostConnections.size} connected PRISM overlay(s)!`
+        : 'State saved & broadcast to local tabs (waiting for PRISM widget connection).');
+    }
+
+    // Listen for same-browser tab updates via BroadcastChannel & localStorage
+    if (broadcastChannel) {
+      broadcastChannel.onmessage = (event) => {
+        if (event.data && event.data.type === 'STATE_SYNC' && event.data.state) {
+          state = mergeWithDefaultState(event.data.state);
+          renderApp();
+        }
+      };
+    }
+
+    window.addEventListener('storage', (event) => {
+      if (event.key === STORAGE_KEY && event.newValue) {
+        try {
+          state = mergeWithDefaultState(JSON.parse(event.newValue));
+          renderApp();
+        } catch (e) {}
+      }
+    });
+
+    // =========================================================================
+    // WEB AUDIO API BROADCAST SOUND EFFECTS (With Master Mute & Volume)
+    // =========================================================================
+    let audioCtx = null;
+    function getAudioCtx() {
+      if (state.sfxMuted || Number(state.sfxVolume) <= 0) return null;
+      if (!audioCtx) {
+        const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+        if (AudioContextClass) audioCtx = new AudioContextClass();
+      }
+      if (audioCtx && audioCtx.state === 'suspended') {
+        audioCtx.resume();
+      }
+      return audioCtx;
+    }
+
+    function playGoalSFX() {
+      try {
+        const ctx = getAudioCtx();
+        if (!ctx) return;
+        const vol = Math.min(1, Math.max(0, Number(state.sfxVolume) || 0.75));
+        const now = ctx.currentTime;
+
+        // Stadium Horn Chord (Sawtooth + Lowpass Filter)
+        const hornFreqs = [146.83, 220.0, 293.66, 369.99];
+        hornFreqs.forEach((freq) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          const filter = ctx.createBiquadFilter();
+
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(freq * 0.96, now);
+          osc.frequency.exponentialRampToValueAtTime(freq, now + 0.14);
+
+          filter.type = 'lowpass';
+          filter.frequency.setValueAtTime(1450, now);
+
+          gain.gain.setValueAtTime(0.001, now);
+          gain.gain.linearRampToValueAtTime(0.14 * vol, now + 0.08);
+          gain.gain.setValueAtTime(0.14 * vol, now + 1.05);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + 1.75);
+
+          osc.connect(filter);
+          filter.connect(gain);
+          gain.connect(ctx.destination);
+
+          osc.start(now);
+          osc.stop(now + 1.8);
+        });
+
+        // Filtered Pink/White Noise Crowd Roar Swell
+        const bufferSize = ctx.sampleRate * 1.8;
+        const noiseBuffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+        const output = noiseBuffer.getChannelData(0);
+        for (let i = 0; i < bufferSize; i++) {
+          output[i] = Math.random() * 2 - 1;
+        }
+        const whiteNoise = ctx.createBufferSource();
+        whiteNoise.buffer = noiseBuffer;
+        const bandpass = ctx.createBiquadFilter();
+        bandpass.type = 'bandpass';
+        bandpass.frequency.setValueAtTime(650, now);
+        bandpass.Q.setValueAtTime(0.7, now);
+
+        const roarGain = ctx.createGain();
+        roarGain.gain.setValueAtTime(0.001, now);
+        roarGain.gain.linearRampToValueAtTime(0.22 * vol, now + 0.35);
+        roarGain.gain.exponentialRampToValueAtTime(0.0001, now + 1.75);
+
+        whiteNoise.connect(bandpass);
+        bandpass.connect(roarGain);
+        roarGain.connect(ctx.destination);
+        whiteNoise.start(now);
+        whiteNoise.stop(now + 1.8);
+
+        // Broadcast TV Fanfare Notes
+        const notes = [587.33, 739.99, 880.0, 1174.66];
+        notes.forEach((nFreq, idx) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'triangle';
+          const start = now + idx * 0.11;
+          osc.frequency.setValueAtTime(nFreq, start);
+          gain.gain.setValueAtTime(0.001, start);
+          gain.gain.linearRampToValueAtTime(0.18 * vol, start + 0.03);
+          gain.gain.exponentialRampToValueAtTime(0.0001, start + 0.55);
+
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(start);
+          osc.stop(start + 0.6);
+        });
+      } catch (e) {}
+    }
+
+    function playSubSFX() {
+      try {
+        const ctx = getAudioCtx();
+        if (!ctx) return;
+        const vol = Math.min(1, Math.max(0, Number(state.sfxVolume) || 0.75));
+        const now = ctx.currentTime;
+
+        const tones = [
+          { freq: 523.25, delay: 0, dur: 0.28 },
+          { freq: 659.25, delay: 0.13, dur: 0.35 },
+          { freq: 783.99, delay: 0.26, dur: 0.55 }
+        ];
+
+        tones.forEach((t) => {
+          const osc = ctx.createOscillator();
+          const gain = ctx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(t.freq, now + t.delay);
+
+          gain.gain.setValueAtTime(0.001, now + t.delay);
+          gain.gain.linearRampToValueAtTime(0.22 * vol, now + t.delay + 0.03);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + t.delay + t.dur);
+
+          osc.connect(gain);
+          gain.connect(ctx.destination);
+          osc.start(now + t.delay);
+          osc.stop(now + t.delay + t.dur + 0.05);
+        });
+      } catch (e) {}
+    }
+
+    // =========================================================================
+    // 1:1 REAL-TIME CLOCK ENGINE & AUTO-EXPIRING BANNERS
+    // =========================================================================
+    function getCurrentElapsedSeconds() {
+      if (!state.clockRunning || !state.clockLastStartedAt) {
+        return Math.max(0, Math.floor(state.clockElapsedSec));
+      }
+      const deltaSec = Math.floor((Date.now() - state.clockLastStartedAt) / 1000);
+      return Math.max(0, Math.floor(state.clockElapsedSec) + deltaSec);
+    }
+
+    function formatMatchClock(totalSec) {
+      const mins = Math.floor(totalSec / 60);
+      const secs = totalSec % 60;
+      return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+    }
+
+    let lastAutoCycleTick = Date.now();
+    setInterval(() => {
+      const now = Date.now();
+      let dirty = false;
+      const updates = {};
+
+      if (state.goalBannerVisible && state.goalBannerExpiresAt > 0 && now >= state.goalBannerExpiresAt) {
+        updates.goalBannerVisible = false;
+        updates.goalBannerExpiresAt = 0;
+        dirty = true;
+      }
+
+      if (state.subBannerVisible && state.subBannerExpiresAt > 0 && now >= state.subBannerExpiresAt) {
+        updates.subBannerVisible = false;
+        updates.subBannerExpiresAt = 0;
+        dirty = true;
+      }
+
+      if (state.varVisible && state.varAutoHide && state.varExpiresAt > 0 && now >= state.varExpiresAt) {
+        updates.varVisible = false;
+        updates.varExpiresAt = 0;
+        dirty = true;
+      }
+
+      if (state.lineupVisible && state.lineupViewMode === 'auto' && (now - lastAutoCycleTick) >= (state.lineupCycleSec * 1000)) {
+        lastAutoCycleTick = now;
+        updates.lineupActiveTeam = state.lineupActiveTeam === 'home' ? 'away' : 'home';
+        dirty = true;
+      }
+
+      if (dirty) {
+        commitState(updates);
+      } else if (state.clockRunning) {
+        const formatted = formatMatchClock(getCurrentElapsedSeconds());
+        document.querySelectorAll('[data-live-clock]').forEach((el) => {
+          if (el.textContent !== formatted) el.textContent = formatted;
+        });
+      }
+    }, 250);
+
+    // =========================================================================
+    // HELPER FUNCTIONS & ACTIONS
+    // =========================================================================
+    function escapeHtml(str) {
+      return String(str ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function generateGoalMinuteOptions(selectedVal) {
+      const opts = [];
+      for (let m = 1; m <= 45; m++) opts.push(`${m}'`);
+      for (let a = 1; a <= 6; a++) opts.push(`45+${a}'`);
+      for (let m = 46; m <= 90; m++) opts.push(`${m}'`);
+      for (let a = 1; a <= 9; a++) opts.push(`90+${a}'`);
+      for (let m = 91; m <= 105; m++) opts.push(`${m}'`);
+      opts.push("105+1'", "105+2'");
+      for (let m = 106; m <= 120; m++) opts.push(`${m}'`);
+      opts.push("120+1'", "120+2'", "120+3'");
+
+      return opts.map((o) =>
+        `<option value="${o}" ${o === selectedVal ? 'selected' : ''}>${o}</option>`
+      ).join('');
+    }
+
+    function buildPrismOverlayUrl(includeHashSnapshot = true) {
+      const url = new URL(window.location.href);
+      url.searchParams.set('mode', 'overlay');
+      url.searchParams.set('sync', roomId);
+      url.hash = includeHashSnapshot ? `state=${encodeStateToHash(state)}` : '';
+      return url.toString();
+    }
+
+    function setViewMode(mode) {
+      viewMode = mode;
+      const url = new URL(window.location.href);
+      url.searchParams.set('mode', mode);
+      url.searchParams.set('sync', roomId);
+      if (mode === 'control') url.hash = '';
+      window.history.replaceState({}, '', url.toString());
+      applyBodyBackdrop();
+      initPeerSync();
+      renderApp();
+    }
+
+    function popOutOverlayWindow() {
+      const overlayUrl = buildPrismOverlayUrl(true);
+      window.open(overlayUrl, 'PrismOverlay916', 'width=540,height=960,menubar=no,toolbar=no,location=no,status=no');
+    }
+
+    function copyOverlayUrl() {
+      const overlayUrl = buildPrismOverlayUrl(true);
+      const temp = document.createElement('input');
+      temp.value = overlayUrl;
+      document.body.appendChild(temp);
+      temp.select();
+      document.execCommand('copy');
+      document.body.removeChild(temp);
+      showToast(`Copied PRISM Overlay URL (Room: ${roomId})! Paste into PRISM Web Widget.`);
+    }
+
+    let toastTimeout = null;
+    function showToast(msg) {
+      let el = document.getElementById('toast-banner');
+      if (!el) {
+        el = document.createElement('div');
+        el.id = 'toast-banner';
+        el.className = 'fixed bottom-5 right-5 z-50 bg-emerald-600 text-white px-4 py-3 rounded-xl shadow-2xl font-semibold text-sm border border-emerald-400 transition-opacity duration-200 max-w-md';
+        document.body.appendChild(el);
+      }
+      el.textContent = msg;
+      el.style.opacity = '1';
+      clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => {
+        el.style.opacity = '0';
+      }, 3800);
+    }
+
+    function applyBodyBackdrop() {
+      document.body.classList.remove('overlay-transparent', 'overlay-chroma', 'overlay-studio-dark');
+      if (viewMode === 'overlay') {
+        if (state.overlayBackdrop === 'chroma') {
+          document.body.classList.add('overlay-chroma');
+        } else if (state.overlayBackdrop === 'studio') {
+          document.body.classList.add('overlay-studio-dark');
+        } else {
+          document.body.classList.add('overlay-transparent');
+        }
+      }
+    }
+
+    // Clock Control Actions
+    function startClock() {
+      if (state.clockRunning) return;
+      commitState({
+        clockRunning: true,
+        clockLastStartedAt: Date.now()
+      });
+    }
+
+    function pauseClock() {
+      if (!state.clockRunning) return;
+      const current = getCurrentElapsedSeconds();
+      commitState({
+        clockRunning: false,
+        clockElapsedSec: current,
+        clockLastStartedAt: null
+      });
+    }
+
+    function resetClock(seconds = 0, newPeriod = null) {
+      commitState({
+        clockRunning: false,
+        clockElapsedSec: seconds,
+        clockLastStartedAt: null,
+        ...(newPeriod ? { period: newPeriod } : {})
+      });
+    }
+
+    function setManualClockTime(mins, secs) {
+      const m = Math.max(0, parseInt(mins, 10) || 0);
+      const s = Math.min(59, Math.max(0, parseInt(secs, 10) || 0));
+      const total = m * 60 + s;
+      commitState({
+        clockElapsedSec: total,
+        clockLastStartedAt: state.clockRunning ? Date.now() : null
+      });
+    }
+
+    // Trigger Goal Celebration Banner
+    function triggerGoalCelebration(incrementScore = true) {
+      const form = state.goalForm;
+      const isHome = form.team === 'home';
+      const scorerName = (form.customScorer || '').trim() || form.scorer || 'GOALSCORER';
+      const rawMinute = (form.minuteCustom || '').trim() || form.minuteDropdown || `${Math.floor(getCurrentElapsedSeconds() / 60) + 1}'`;
+      const minuteText = rawMinute.endsWith("'") ? rawMinute : `${rawMinute}'`;
+
+      const nextHomeScore = incrementScore && isHome ? state.homeScore + 1 : state.homeScore;
+      const nextAwayScore = incrementScore && !isHome ? state.awayScore + 1 : state.awayScore;
+      const durMs = Math.max(2, Number(state.goalDurationSec) || 6) * 1000;
+
+      if (state.goalAutoSound) {
+        playGoalSFX();
+      }
+
+      commitState({
+        homeScore: nextHomeScore,
+        awayScore: nextAwayScore,
+        goalBannerVisible: true,
+        goalBannerExpiresAt: Date.now() + durMs,
+        activeGoal: {
+          team: form.team,
+          scorer: scorerName,
+          isOwnGoal: Boolean(form.isOwnGoal),
+          minute: minuteText,
+          homeCode: state.homeCode,
+          awayCode: state.awayCode,
+          homeScore: nextHomeScore,
+          awayScore: nextAwayScore,
+          color: isHome ? state.homeColor : state.awayColor
+        }
+      });
+    }
+
+    // Trigger VAR / Disallowed Goal Alert
+    function triggerVarPreset(type) {
+      let title = 'VAR CHECK';
+      let subtitle = 'CHECKING POSSIBLE OFFSIDE IN BUILD-UP';
+      if (type === 'disallowed') {
+        title = 'GOAL DISALLOWED';
+        subtitle = 'OFFSIDE IN ATTACKING PHASE';
+      } else if (type === 'stands') {
+        title = 'GOAL STANDS';
+        subtitle = 'VAR REVIEW COMPLETE • ONSIDE';
+      } else if (type === 'penalty') {
+        title = 'PENALTY AWARDED';
+        subtitle = 'VAR REVIEW • FOUL IN PENALTY AREA';
+      }
+      commitState({
+        varVisible: true,
+        varType: type,
+        varTitle: title,
+        varSubtitle: subtitle,
+        varExpiresAt: state.varAutoHide ? Date.now() + 7000 : 0
+      });
+    }
+
+    // Trigger Substitution Banner & Optional Squad Swap
+    function triggerSubstitution() {
+      const form = state.subForm;
+      const isHome = form.team === 'home';
+      const xiList = isHome ? [...state.homeXI] : [...state.awayXI];
+      const benchList = isHome ? [...state.homeBench] : [...state.awayBench];
+
+      const outIdx = xiList.findIndex((p) => p.id === form.outId);
+      const inIdx = benchList.findIndex((p) => p.id === form.inId);
+
+      const playerOut = outIdx >= 0 ? xiList[outIdx] : (xiList[0] || { num: '10', name: 'Player Out' });
+      const playerIn = inIdx >= 0 ? benchList[inIdx] : (benchList[0] || { num: '20', name: 'Player In' });
+      const rawMinute = (form.minute || '').trim() || `${Math.floor(getCurrentElapsedSeconds() / 60) + 1}'`;
+      const minuteStr = rawMinute.endsWith("'") ? rawMinute : `${rawMinute}'`;
+
+      if (state.subAutoSwapLineup && outIdx >= 0 && inIdx >= 0) {
+        const incomingToXI = { ...playerIn, subbedIn: true, subbedOut: false };
+        const outgoingToBench = { ...playerOut, subbedOut: true, subbedIn: false };
+        xiList[outIdx] = incomingToXI;
+        benchList[inIdx] = outgoingToBench;
+      }
+
+      if (state.subAutoSound) {
+        playSubSFX();
+      }
+
+      const durMs = Math.max(2, Number(state.subDurationSec) || 6) * 1000;
+
+      commitState({
+        ...(isHome ? { homeXI: xiList, homeBench: benchList } : { awayXI: xiList, awayBench: benchList }),
+        subBannerVisible: true,
+        subBannerExpiresAt: Date.now() + durMs,
+        activeSub: {
+          team: form.team,
+          teamCode: isHome ? state.homeCode : state.awayCode,
+          teamColor: isHome ? state.homeColor : state.awayColor,
+          outName: playerOut.name,
+          outNum: playerOut.num,
+          inName: playerIn.name,
+          inNum: playerIn.num,
+          minute: minuteStr
+        }
+      });
+    }
+
+    function updatePlayer(team, listType, index, field, value) {
+      const key = team === 'home'
+        ? (listType === 'xi' ? 'homeXI' : 'homeBench')
+        : (listType === 'xi' ? 'awayXI' : 'awayBench');
+      const updated = state[key].map((p, idx) => idx === index ? { ...p, [field]: value } : p);
+      commitState({ [key]: updated });
+    }
+
+    function cyclePenaltySlot(team, index) {
+      const key = team === 'home' ? 'homePens' : 'awayPens';
+      const order = ['pending', 'scored', 'missed'];
+      const arr = [...state[key]];
+      const next = order[(order.indexOf(arr[index]) + 1) % order.length];
+      arr[index] = next;
+      commitState({ [key]: arr });
+    }
+
+    function recordPenaltyOutcome(team, outcome) {
+      const key = team === 'home' ? 'homePens' : 'awayPens';
+      const arr = [...state[key]];
+      const pendingIdx = arr.indexOf('pending');
+      if (pendingIdx >= 0) {
+        arr[pendingIdx] = outcome;
+      } else if (arr.length < 10) {
+        arr.push(outcome);
+        const otherKey = team === 'home' ? 'awayPens' : 'homePens';
+        commitState({ [key]: arr, [otherKey]: [...state[otherKey], 'pending'] });
+        return;
+      }
+      commitState({ [key]: arr });
+    }
+
+    function resetPenalties() {
+      commitState({
+        homePens: ['pending', 'pending', 'pending', 'pending', 'pending'],
+        awayPens: ['pending', 'pending', 'pending', 'pending', 'pending']
+      });
+    }
+
+    // =========================================================================
+    // SHARED 9:16 OVERLAY CONTENT GENERATOR (Used by Full Overlay & Live Mini Preview)
+    // =========================================================================
+    function buildOverlayInnerHtml(isMiniPreview = false) {
+      const elapsedFormatted = formatMatchClock(getCurrentElapsedSeconds());
+      const aggHome = (Number(state.firstLegHome) || 0) + (Number(state.homeScore) || 0);
+      const aggAway = (Number(state.firstLegAway) || 0) + (Number(state.awayScore) || 0);
+
+      const homePenTally = state.homePens.filter((x) => x === 'scored').length;
+      const awayPenTally = state.awayPens.filter((x) => x === 'scored').length;
+
+      const effectiveTeam = state.lineupViewMode === 'home'
+        ? 'home'
+        : state.lineupViewMode === 'away'
+          ? 'away'
+          : state.lineupActiveTeam;
+
+      const isHomeLineup = effectiveTeam === 'home';
+      const activeTeamName = isHomeLineup ? state.homeName : state.awayName;
+      const activeTeamCode = isHomeLineup ? state.homeCode : state.awayCode;
+      const activeTeamColor = isHomeLineup ? state.homeColor : state.awayColor;
+      const activeXI = isHomeLineup ? state.homeXI : state.awayXI;
+      const activeBench = isHomeLineup ? state.homeBench : state.awayBench;
+
+      const renderCardBadge = (card) => {
+        if (card === 'yellow') {
+          return `<span class="inline-block w-3 h-4 rounded-[2px] bg-yellow-400 border border-black/80 shadow-md shrink-0"></span>`;
+        }
+        if (card === 'second-yellow') {
+          return `
+            <span class="inline-flex items-center -space-x-1 shrink-0">
+              <span class="w-2.5 h-3.5 rounded-[2px] bg-yellow-400 border border-black/80"></span>
+              <span class="w-2.5 h-3.5 rounded-[2px] bg-red-600 border border-black/80"></span>
+            </span>`;
+        }
+        if (card === 'red') {
+          return `<span class="inline-block w-3 h-4 rounded-[2px] bg-red-600 border border-black/80 shadow-md shrink-0"></span>`;
+        }
+        return '';
+      };
+
+      const renderPenCircle = (status) => {
+        if (status === 'scored') {
+          return `<span class="w-4 h-4 rounded-full bg-emerald-500 border border-white flex items-center justify-center text-[10px] font-black text-white shadow">✓</span>`;
+        }
+        if (status === 'missed') {
+          return `<span class="w-4 h-4 rounded-full bg-red-600 border border-white flex items-center justify-center text-[10px] font-black text-white shadow">✕</span>`;
+        }
+        return `<span class="w-4 h-4 rounded-full bg-slate-800/90 border border-slate-500/80 inline-block"></span>`;
+      };
+
+      let varBg = 'from-amber-500 via-yellow-400 to-amber-500 text-slate-950 border-yellow-200';
+      let varBadgeBg = 'bg-slate-950 text-yellow-400';
+      if (state.varType === 'disallowed') {
+        varBg = 'from-red-700 via-red-600 to-red-700 text-white border-red-300';
+        varBadgeBg = 'bg-white text-red-700';
+      } else if (state.varType === 'stands') {
+        varBg = 'from-emerald-700 via-emerald-600 to-emerald-700 text-white border-emerald-300';
+        varBadgeBg = 'bg-white text-emerald-800';
+      } else if (state.varType === 'penalty') {
+        varBg = 'from-amber-600 via-yellow-500 to-amber-600 text-slate-950 border-yellow-200';
+        varBadgeBg = 'bg-slate-950 text-amber-300';
+      }
+
+      const tickerCombined = state.tickerItems.length
+        ? state.tickerItems.map((item) => `<span class="mx-6 inline-flex items-center gap-3"><span class="w-2.5 h-2.5 rounded-full bg-amber-400 inline-block"></span>${escapeHtml(item)}</span>`).join('')
+        : '<span class="mx-6">LIVE FOOTBALL WATCHALONG</span>';
+
+      return `
+        <!-- ================= TOP SAFE ZONE: BANNER + SCOREBOARD + TRACKERS ================= -->
+        <div class="w-full flex flex-col items-center gap-2 z-20">
+
+          <!-- Top Matchday Banner -->
+          ${state.topBannerVisible ? `
+            <div class="w-full bg-gradient-to-r from-slate-950/95 via-indigo-950/95 to-slate-950/95 border border-white/25 rounded-lg px-3 py-1.5 shadow-xl text-center">
+              <div class="font-broadcast font-extrabold uppercase tracking-wider text-white text-shadow-broadcast leading-none" style="font-size: ${isMiniPreview ? '18px' : 'clamp(13px, 2.3vh, 21px)'};">
+                ${escapeHtml(state.topBannerText)}
+              </div>
+            </div>
+          ` : ''}
+
+          <!-- Main Broadcast Scoreboard -->
+          ${state.scoreboardVisible ? `
+            <div class="w-full rounded-xl overflow-hidden shadow-[0_12px_30px_rgba(0,0,0,0.88)] border-2 border-white/25 bg-slate-950/95">
+              <div class="grid grid-cols-12 items-stretch">
+
+                <!-- Home Team Block -->
+                <div class="col-span-4 flex items-center justify-between px-2.5 py-2 relative overflow-hidden" style="background: linear-gradient(135deg, ${escapeHtml(state.homeColor)}dd 0%, #0f172a 92%);">
+                  <span class="w-1.5 h-full absolute left-0 top-0" style="background-color: ${escapeHtml(state.homeColor)};"></span>
+                  <span class="font-broadcast font-black text-white tracking-wide text-shadow-heavy pl-1.5" style="font-size: ${isMiniPreview ? '28px' : 'clamp(22px, 3.6vh, 34px)'}; line-height: 1;">
+                    ${escapeHtml(state.homeCode)}
+                  </span>
+                  <span class="font-broadcast font-black text-white bg-black/55 border border-white/25 rounded-lg px-2.5 py-0.5 text-shadow-heavy" style="font-size: ${isMiniPreview ? '34px' : 'clamp(26px, 4.2vh, 40px)'}; line-height: 1;">
+                    ${state.homeScore}
+                  </span>
+                </div>
+
+                <!-- Center Clock & Period Block -->
+                <div class="col-span-4 bg-slate-950 flex flex-col items-center justify-center px-1.5 py-1.5 border-x border-white/20">
+                  ${state.clockVisible ? `
+                    <div class="flex items-center gap-1">
+                      <span data-live-clock class="font-broadcast font-black text-white tracking-wider tabular-nums text-shadow-broadcast" style="font-size: ${isMiniPreview ? '28px' : 'clamp(22px, 3.5vh, 33px)'}; line-height: 1;">
+                        ${elapsedFormatted}
+                      </span>
+                      ${Number(state.addedTime) > 0 ? `
+                        <span class="bg-emerald-500 text-slate-950 font-broadcast font-black px-1.5 py-0.5 rounded text-xs leading-none">
+                          +${state.addedTime}
+                        </span>
+                      ` : ''}
+                    </div>
+                  ` : ''}
+                  <span class="mt-1 px-2 py-0.5 rounded bg-white/10 text-amber-300 font-broadcast font-bold uppercase tracking-widest leading-none" style="font-size: ${isMiniPreview ? '13px' : 'clamp(10px, 1.5vh, 14px)'};">
+                    ${escapeHtml(state.period)}
+                  </span>
+                </div>
+
+                <!-- Away Team Block -->
+                <div class="col-span-4 flex items-center justify-between px-2.5 py-2 relative overflow-hidden" style="background: linear-gradient(225deg, ${escapeHtml(state.awayColor)}dd 0%, #0f172a 92%);">
+                  <span class="font-broadcast font-black text-white bg-black/55 border border-white/25 rounded-lg px-2.5 py-0.5 text-shadow-heavy" style="font-size: ${isMiniPreview ? '34px' : 'clamp(26px, 4.2vh, 40px)'}; line-height: 1;">
+                    ${state.awayScore}
+                  </span>
+                  <span class="font-broadcast font-black text-white tracking-wide text-shadow-heavy pr-1.5" style="font-size: ${isMiniPreview ? '28px' : 'clamp(22px, 3.6vh, 34px)'}; line-height: 1;">
+                    ${escapeHtml(state.awayCode)}
+                  </span>
+                  <span class="w-1.5 h-full absolute right-0 top-0" style="background-color: ${escapeHtml(state.awayColor)};"></span>
+                </div>
+
+              </div>
+
+              <!-- Champions League / Two-Leg Aggregate Badge -->
+              ${state.aggregateVisible ? `
+                <div class="bg-gradient-to-r from-blue-950 via-indigo-900 to-blue-950 border-t border-white/20 px-3 py-1 flex items-center justify-between text-white">
+                  <span class="font-broadcast font-bold uppercase tracking-wider text-sky-300" style="font-size: ${isMiniPreview ? '14px' : 'clamp(11px, 1.6vh, 15px)'};">
+                    1ST LEG: ${escapeHtml(state.homeCode)} ${state.firstLegHome} - ${state.firstLegAway} ${escapeHtml(state.awayCode)}
+                  </span>
+                  <span class="font-broadcast font-black uppercase tracking-wider bg-white text-slate-950 px-2.5 py-0.5 rounded shadow" style="font-size: ${isMiniPreview ? '15px' : 'clamp(12px, 1.7vh, 16px)'};">
+                    AGG ${aggHome} - ${aggAway}
+                  </span>
+                </div>
+              ` : ''}
+
+              <!-- Penalty Shootout Tracker Bar -->
+              ${state.penaltiesVisible ? `
+                <div class="bg-slate-900/95 border-t border-amber-400/40 px-2.5 py-1.5 flex items-center justify-between gap-2">
+                  <div class="flex items-center gap-1">
+                    <span class="font-broadcast font-extrabold text-xs text-slate-300 mr-1">${escapeHtml(state.homeCode)}</span>
+                    <div class="flex items-center gap-1">${state.homePens.map(renderPenCircle).join('')}</div>
+                  </div>
+                  <div class="px-2 py-0.5 rounded bg-amber-400 text-slate-950 font-broadcast font-black text-xs tracking-wider">
+                    PENS ${homePenTally} - ${awayPenTally}
+                  </div>
+                  <div class="flex items-center gap-1">
+                    <div class="flex items-center gap-1">${state.awayPens.map(renderPenCircle).join('')}</div>
+                    <span class="font-broadcast font-extrabold text-xs text-slate-300 ml-1">${escapeHtml(state.awayCode)}</span>
+                  </div>
+                </div>
+              ` : ''}
+            </div>
+          ` : ''}
+
+          <!-- DYNAMIC VAR CHECK / DISALLOWED GOAL ALERT BANNER -->
+          ${state.varVisible ? `
+            <div class="w-full rounded-xl border-2 bg-gradient-to-r ${varBg} px-3.5 py-2 shadow-2xl animate-var-pulse flex items-center justify-between gap-2">
+              <div class="flex items-center gap-2.5">
+                <span class="${varBadgeBg} font-broadcast font-black px-2.5 py-1 rounded-md text-sm tracking-widest shadow">
+                  VAR
+                </span>
+                <div>
+                  <div class="font-broadcast font-black uppercase tracking-wide leading-none" style="font-size: ${isMiniPreview ? '22px' : 'clamp(18px, 2.8vh, 26px)'};">
+                    ${escapeHtml(state.varTitle)}
+                  </div>
+                  ${state.varSubtitle ? `
+                    <div class="font-broadcast font-bold uppercase tracking-wider opacity-95 text-xs mt-0.5">
+                      ${escapeHtml(state.varSubtitle)}
+                    </div>
+                  ` : ''}
+                </div>
+              </div>
+              <span class="font-broadcast font-black text-xl">📺</span>
+            </div>
+          ` : ''}
+        </div>
+
+        <!-- ================= MIDDLE SAFE ZONE: SIDE LINEUPS + GOAL/SUB LOWER-MID CARDS ================= -->
+        <div class="w-full flex-1 flex flex-col justify-between my-2 overflow-hidden z-10">
+
+          <!-- Left-Side Starting XI & Bench Card -->
+          <div class="flex-1 flex items-center justify-start overflow-hidden">
+            ${state.lineupVisible ? `
+              <div key="${effectiveTeam}" class="w-[46%] max-w-[235px] bg-slate-950/88 backdrop-blur-md border border-white/25 rounded-xl overflow-hidden shadow-[0_10px_28px_rgba(0,0,0,0.85)] animate-lineup-left">
+                <!-- Team Header -->
+                <div class="px-2.5 py-1.5 flex items-center justify-between border-b border-white/20" style="background: linear-gradient(90deg, ${escapeHtml(activeTeamColor)} 0%, #0f172a 95%);">
+                  <div class="truncate">
+                    <div class="font-broadcast font-black text-white uppercase tracking-wide leading-none text-shadow-broadcast truncate" style="font-size: ${isMiniPreview ? '17px' : 'clamp(14px, 2vh, 19px)'};">
+                      ${escapeHtml(activeTeamName)}
+                    </div>
+                    <div class="font-broadcast font-bold text-[10px] text-slate-200 uppercase tracking-widest">
+                      STARTING XI & BENCH
+                    </div>
+                  </div>
+                  <span class="px-1.5 py-0.5 rounded bg-black/55 text-white font-broadcast font-black text-xs border border-white/20">
+                    ${escapeHtml(activeTeamCode)}
+                  </span>
+                </div>
+
+                <!-- Starting XI List -->
+                <div class="px-2 py-1 divide-y divide-white/10">
+                  ${activeXI.map((p) => `
+                    <div class="py-[2px] flex items-center justify-between gap-1 text-white">
+                      <div class="flex items-center gap-1.5 min-w-0">
+                        <span class="font-broadcast font-black text-amber-300 w-4 text-right shrink-0" style="font-size: ${isMiniPreview ? '14px' : 'clamp(11px, 1.55vh, 15px)'};">
+                          ${escapeHtml(p.num)}
+                        </span>
+                        <span class="font-broadcast font-bold uppercase tracking-wide truncate text-shadow-broadcast ${p.subbedIn ? 'text-emerald-300' : ''}" style="font-size: ${isMiniPreview ? '15px' : 'clamp(12px, 1.65vh, 16px)'};">
+                          ${escapeHtml(p.name)}
+                        </span>
+                      </div>
+                      <div class="flex items-center gap-1 shrink-0">
+                        ${p.subbedIn ? `<span class="text-[9px] font-black text-emerald-400">▲</span>` : ''}
+                        ${renderCardBadge(p.card)}
+                      </div>
+                    </div>
+                  `).join('')}
+                </div>
+
+                <!-- Substitutes / Bench Section -->
+                <div class="bg-slate-900/95 border-t border-white/20 px-2 py-1.5">
+                  <div class="font-broadcast font-black text-[10px] uppercase tracking-widest text-slate-400 mb-0.5">
+                    SUBSTITUTES / BENCH
+                  </div>
+                  <div class="flex flex-wrap gap-x-2 gap-y-0.5 leading-tight">
+                    ${activeBench.filter(b => b.name.trim()).map((b) => `
+                      <span class="font-broadcast font-semibold text-slate-200 inline-flex items-center gap-0.5 ${b.subbedOut ? 'line-through opacity-50' : ''}" style="font-size: ${isMiniPreview ? '12px' : 'clamp(10px, 1.35vh, 13px)'};">
+                        <span class="text-slate-400">${escapeHtml(b.num)}</span> ${escapeHtml(b.name)}
+                        ${renderCardBadge(b.card)}
+                      </span>
+                    `).join('')}
+                  </div>
+                </div>
+              </div>
+            ` : ''}
+          </div>
+
+          <!-- Lower-Mid Dynamic Cards (Goal Celebration & Substitution Alert) -->
+          <div class="w-full flex flex-col gap-2">
+            <!-- DYNAMIC GOAL CELEBRATION BANNER (Auto-Hiding) -->
+            ${state.goalBannerVisible ? `
+              <div class="w-full rounded-2xl border-2 border-yellow-300 overflow-hidden animate-goal-glow" style="background: linear-gradient(135deg, ${escapeHtml(state.activeGoal.color)} 0%, #090d16 88%);">
+                <div class="px-4 py-2.5 flex items-center justify-between bg-black/35">
+                  <div class="flex items-center gap-2.5">
+                    <span class="px-2.5 py-1 rounded-lg bg-yellow-400 text-slate-950 font-broadcast font-black uppercase tracking-wider text-sm shadow">
+                      ${state.activeGoal.isOwnGoal ? 'OWN GOAL!' : '⚽ GOAL!'}
+                    </span>
+                    <div>
+                      <div class="font-broadcast font-black uppercase text-white text-shadow-heavy leading-none" style="font-size: ${isMiniPreview ? '28px' : 'clamp(22px, 3.6vh, 34px)'};">
+                        ${escapeHtml(state.activeGoal.scorer)} ${state.activeGoal.isOwnGoal ? '<span class="text-yellow-300">(OG)</span>' : ''}
+                      </div>
+                      <div class="font-broadcast font-bold text-slate-200 uppercase tracking-wider text-xs mt-0.5">
+                        ${escapeHtml(state.activeGoal.team === 'home' ? state.homeName : state.awayName)} • ${escapeHtml(state.activeGoal.minute)}
+                      </div>
+                    </div>
+                  </div>
+                  <div class="bg-slate-950/90 border border-white/25 rounded-xl px-3 py-1.5 text-center">
+                    <div class="font-broadcast font-black text-white leading-none" style="font-size: ${isMiniPreview ? '24px' : 'clamp(20px, 3.1vh, 28px)'};">
+                      ${state.activeGoal.homeScore} - ${state.activeGoal.awayScore}
+                    </div>
+                    <div class="font-broadcast font-bold text-[11px] text-amber-300 uppercase">
+                      ${escapeHtml(state.activeGoal.minute)}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            ` : ''}
+
+            <!-- DYNAMIC SUBSTITUTION ALERT BANNER (Auto-Hiding) -->
+            ${state.subBannerVisible ? `
+              <div class="w-full rounded-xl bg-slate-950/95 border-2 border-white/25 overflow-hidden shadow-2xl animate-banner-in">
+                <div class="px-3 py-1 flex items-center justify-between text-white font-broadcast font-black uppercase tracking-wider text-xs" style="background-color: ${escapeHtml(state.activeSub.teamColor)};">
+                  <span class="text-shadow-broadcast">⇄ SUBSTITUTION • ${escapeHtml(state.activeSub.teamCode)}</span>
+                  <span class="bg-black/60 px-2 py-0.5 rounded text-amber-300">${escapeHtml(state.activeSub.minute)}</span>
+                </div>
+                <div class="p-2.5 grid grid-cols-2 gap-2">
+                  <!-- Player IN -->
+                  <div class="bg-emerald-950/80 border border-emerald-500/50 rounded-lg px-2.5 py-1.5 flex items-center gap-2">
+                    <span class="text-emerald-400 font-black text-base leading-none">▲ IN</span>
+                    <div class="truncate">
+                      <div class="font-broadcast font-black text-white uppercase leading-tight truncate" style="font-size: ${isMiniPreview ? '18px' : 'clamp(15px, 2.2vh, 20px)'};">
+                        #${escapeHtml(state.activeSub.inNum)} ${escapeHtml(state.activeSub.inName)}
+                      </div>
+                    </div>
+                  </div>
+                  <!-- Player OUT -->
+                  <div class="bg-rose-950/80 border border-rose-500/50 rounded-lg px-2.5 py-1.5 flex items-center gap-2">
+                    <span class="text-rose-400 font-black text-base leading-none">▼ OUT</span>
+                    <div class="truncate">
+                      <div class="font-broadcast font-black text-slate-200 uppercase leading-tight truncate" style="font-size: ${isMiniPreview ? '18px' : 'clamp(15px, 2.2vh, 20px)'};">
+                        #${escapeHtml(state.activeSub.outNum)} ${escapeHtml(state.activeSub.outName)}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            ` : ''}
+          </div>
+
+        </div>
+
+        <!-- ================= BOTTOM SAFE ZONE: ULTRA-LEGIBLE NEWS TICKER ================= -->
+        <div class="w-full z-20">
+          ${state.tickerVisible ? `
+            <div class="w-full rounded-xl overflow-hidden border-2 border-white/30 bg-slate-950/95 shadow-[0_10px_28px_rgba(0,0,0,0.92)] flex items-stretch">
+              <div class="bg-gradient-to-r from-red-600 to-rose-600 px-3 py-2 flex items-center justify-center shrink-0 border-r border-white/25">
+                <span class="font-broadcast font-black text-white uppercase tracking-wider text-shadow-broadcast whitespace-nowrap" style="font-size: ${isMiniPreview ? '16px' : 'clamp(13px, 2vh, 18px)'};">
+                  ${escapeHtml(state.tickerBadge)}
+                </span>
+              </div>
+              <div class="flex-1 overflow-hidden py-2 flex items-center bg-slate-950">
+                <div class="ticker-track font-broadcast font-extrabold uppercase tracking-wide text-white text-shadow-broadcast" style="--ticker-duration: ${Number(state.tickerSpeedSec) || 26}s; font-size: ${isMiniPreview ? '18px' : 'clamp(15px, 2.3vh, 21px)'};">
+                  <div class="flex items-center whitespace-nowrap">${tickerCombined}</div>
+                  <div class="flex items-center whitespace-nowrap" aria-hidden="true">${tickerCombined}</div>
+                </div>
+              </div>
+            </div>
+          ` : ''}
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // RENDER: FULL 9:16 VERTICAL BROADCAST OVERLAY VIEW (FOR PRISM LIVE STUDIO)
+    // =========================================================================
+    function renderOverlayView() {
+      return `
+        <div class="overlay-stage-wrapper">
+          <!-- Subtle 2-Second Synced Toast on Initial WebRTC Link (Auto-fades completely) -->
+          ${overlaySyncToastVisible ? `
+            <div class="fixed top-3 left-3 z-50 bg-emerald-600/95 border border-emerald-300 text-white px-3 py-1 rounded-full font-broadcast font-black text-xs tracking-widest uppercase shadow-lg pointer-events-none">
+              ● SYNCED (${escapeHtml(roomId)})
+            </div>
+          ` : ''}
+
+          <!-- Subtle Hover-Only Producer Controls (Invisible unless cursor hovers top-right corner) -->
+          <div class="fixed top-2 right-2 z-50 opacity-0 hover:opacity-100 transition-opacity flex items-center gap-1.5 bg-slate-950/90 border border-slate-700 px-2.5 py-1.5 rounded-full text-xs">
+            <span class="px-2 py-0.5 rounded-full font-bold ${peerStatus === 'connected' ? 'bg-emerald-900/80 text-emerald-300' : 'bg-amber-900/80 text-amber-300'}">
+              ${peerStatus === 'connected' ? 'LIVE LINKED' : 'LOCAL/HASH'}
+            </span>
+            <button onclick="setViewMode('control')" class="px-2 py-0.5 rounded-full bg-indigo-600 hover:bg-indigo-500 text-white font-semibold">Control Dock</button>
+            <button onclick="commitState({ overlayBackdrop: state.overlayBackdrop === 'transparent' ? 'studio' : state.overlayBackdrop === 'studio' ? 'chroma' : 'transparent' }); applyBodyBackdrop();" class="px-2 py-0.5 rounded-full bg-slate-800 hover:bg-slate-700 text-slate-200">
+              BG: ${state.overlayBackdrop.toUpperCase()}
+            </button>
+          </div>
+
+          <!-- 9:16 VERTICAL STREAM CANVAS -->
+          <div class="canvas-9-16 px-3.5 pt-7 pb-10">
+            ${buildOverlayInnerHtml(false)}
+          </div>
+        </div>
+      `;
+    }
+
+    // =========================================================================
+    // RENDER: CONTROL DOCK (ORDERED STRICTLY PER SPECIFICATION)
+    // =========================================================================
+    function renderToggleSwitch(id, checked, onChangeCode) {
+      return `
+        <label for="${id}" class="inline-flex items-center gap-2 cursor-pointer select-none">
+          <span class="text-xs font-semibold ${checked ? 'text-emerald-400' : 'text-slate-400'}">${checked ? 'VISIBLE' : 'HIDDEN'}</span>
+          <div class="relative inline-block w-11 h-6 align-middle select-none">
+            <input type="checkbox" id="${id}" ${checked ? 'checked' : ''} onchange="${onChangeCode}"
+              class="toggle-checkbox absolute block w-6 h-6 rounded-full bg-white border-4 border-slate-600 appearance-none cursor-pointer transition-all duration-200" />
+            <span class="toggle-label block overflow-hidden h-6 rounded-full bg-slate-700 cursor-pointer transition-colors duration-200"></span>
+          </div>
+        </label>
+      `;
+    }
+
+    function renderControlDockView() {
+      const elapsedSec = getCurrentElapsedSeconds();
+      const clockMins = Math.floor(elapsedSec / 60);
+      const clockSecs = elapsedSec % 60;
+      const aggHome = (Number(state.firstLegHome) || 0) + (Number(state.homeScore) || 0);
+      const aggAway = (Number(state.firstLegAway) || 0) + (Number(state.awayScore) || 0);
+
+      const goalTeamPlayers = state.goalForm.team === 'home' ? state.homeXI : state.awayXI;
+      const subXIPlayers = state.subForm.team === 'home' ? state.homeXI : state.awayXI;
+      const subBenchPlayers = state.subForm.team === 'home' ? state.homeBench : state.awayBench;
+
+      const activeEditorXI = controlLineupTab === 'home' ? state.homeXI : state.awayXI;
+      const activeEditorBench = controlLineupTab === 'home' ? state.homeBench : state.awayBench;
+
+      // Live Connection Status Pill
+      let statusBadgeHtml = '';
+      if (peerStatus === 'connected' && hostConnections.size > 0) {
+        statusBadgeHtml = `
+          <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-950/90 border border-emerald-400 text-emerald-300 text-xs font-extrabold tracking-wide shadow">
+            <span class="w-2 h-2 rounded-full bg-emerald-400 animate-ping"></span>
+            PRISM CONNECTED (${hostConnections.size})
+          </span>`;
+      } else if (peerStatus === 'ready' || peerStatus === 'connecting') {
+        statusBadgeHtml = `
+          <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-950/90 border border-amber-400/70 text-amber-300 text-xs font-extrabold tracking-wide">
+            <span class="w-2 h-2 rounded-full bg-amber-400"></span>
+            ${peerStatus === 'connecting' ? 'CONNECTING RELAY...' : 'RELAY READY'}
+          </span>`;
+      } else {
+        statusBadgeHtml = `
+          <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-800 border border-slate-600 text-slate-300 text-xs font-extrabold tracking-wide">
+            <span class="w-2 h-2 rounded-full bg-slate-400"></span>
+            OFFLINE / HASH MODE
+          </span>`;
+      }
+
+      const miniBackdropClass = state.overlayBackdrop === 'chroma'
+        ? 'bg-[#00b140]'
+        : state.overlayBackdrop === 'studio'
+          ? 'bg-gradient-to-b from-slate-800 to-slate-950'
+          : 'bg-[radial-gradient(#334155_1px,transparent_1px)] [background-size:14px_14px] bg-slate-950';
+
+      return `
+        <div class="min-h-screen bg-slate-950 text-slate-100 pb-16">
+          <!-- Sticky Producer Top Bar -->
+          <header class="sticky top-0 z-40 bg-slate-900/95 backdrop-blur border-b border-slate-800 px-4 py-3 shadow-xl">
+            <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
+              <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-500 to-emerald-500 flex items-center justify-center font-broadcast font-black text-xl text-white shadow-lg shrink-0">
+                  9:16
+                </div>
+                <div>
+                  <div class="flex flex-wrap items-center gap-2">
+                    <h1 class="font-broadcast font-black text-xl tracking-wide uppercase text-white leading-none">
+                      Prism Live Studio • Football Watchalong Dock
+                    </h1>
+                    ${statusBadgeHtml}
+                  </div>
+                  <div class="flex flex-wrap items-center gap-2 mt-1.5 text-xs text-slate-400">
+                    <span class="font-semibold text-slate-300">Room ID:</span>
+                    <input type="text" value="${escapeHtml(roomId)}" onchange="updateRoomId(this.value)"
+                      class="w-32 bg-slate-950 border border-slate-700 rounded-md px-2 py-0.5 text-xs font-mono font-bold text-amber-300 focus:outline-none focus:border-indigo-500" />
+                    <button onclick="generateNewRoomId()" title="Generate New Room ID" class="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-[11px] font-semibold text-slate-300">
+                      New ID
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="flex flex-wrap items-center gap-2">
+                <button onclick="copyOverlayUrl()" class="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-extrabold text-white shadow-lg transition">
+                  📋 Copy PRISM Overlay URL
+                </button>
+                <button onclick="pushSnapshotNow()" class="px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-xs font-extrabold text-white shadow-lg transition">
+                  ⚡ Push Snapshot
+                </button>
+                <button onclick="popOutOverlayWindow()" class="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-bold text-white shadow-lg transition">
+                  ↗ Pop Out 9:16 Preview
+                </button>
+                <button onclick="setViewMode('overlay')" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-slate-200 transition">
+                  Overlay View
+                </button>
+              </div>
+            </div>
+          </header>
+
+          <!-- Two-Column Studio Workspace: Left = 7 Ordered Control Modules, Right = Live Mini 9:16 Preview + Master SFX -->
+          <div class="max-w-7xl mx-auto px-4 pt-6 grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+
+            <!-- LEFT / MAIN COLUMN: 7 ORDERED CONTROL CARDS -->
+            <main class="xl:col-span-8 space-y-6">
+
+              <!-- =================================================================
+                   1. SCOREBOARD (Plus Aggregate Two-Leg Badge & Penalty Shootout)
+                   ================================================================= -->
+              <section class="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-xl">
+                <div class="px-5 py-3.5 bg-slate-800/70 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2">
+                  <div class="flex items-center gap-2.5">
+                    <span class="w-7 h-7 rounded-lg bg-indigo-600 text-white font-broadcast font-black flex items-center justify-center text-sm">1</span>
+                    <h2 class="font-broadcast font-black text-lg uppercase tracking-wide text-white">Scoreboard, Aggregate & Penalty Shootout</h2>
+                  </div>
+                  ${renderToggleSwitch('tog-scoreboard', state.scoreboardVisible, 'commitState({ scoreboardVisible: this.checked })')}
+                </div>
+
+                <div class="p-5 space-y-5">
+                  <!-- Top Matchday Banner Input -->
+                  <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div class="flex-1">
+                      <label class="block text-xs font-bold uppercase tracking-wider text-slate-400 mb-1">Top Broadcast Banner Text</label>
+                      <input type="text" value="${escapeHtml(state.topBannerText)}"
+                        onchange="commitState({ topBannerText: this.value })"
+                        class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm font-semibold text-white focus:outline-none focus:border-indigo-500" />
+                    </div>
+                    <div class="pt-4 sm:pt-5">
+                      ${renderToggleSwitch('tog-topbanner', state.topBannerVisible, 'commitState({ topBannerVisible: this.checked })')}
+                    </div>
+                  </div>
+
+                  <!-- Home & Away Teams + Live Score -->
+                  <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <!-- Home Team -->
+                    <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-4 space-y-3">
+                      <div class="flex items-center justify-between">
+                        <span class="text-xs font-extrabold uppercase tracking-wider text-indigo-400">Home Team</span>
+                        <div class="flex items-center gap-2">
+                          <label class="text-xs text-slate-400">Color</label>
+                          <input type="color" value="${escapeHtml(state.homeColor)}" onchange="commitState({ homeColor: this.value })" class="w-8 h-7 rounded cursor-pointer bg-transparent border-0" />
+                        </div>
+                      </div>
+                      <div class="grid grid-cols-3 gap-2">
+                        <div class="col-span-2">
+                          <label class="block text-[11px] text-slate-400 mb-1">Team Name</label>
+                          <input type="text" value="${escapeHtml(state.homeName)}" onchange="commitState({ homeName: this.value })"
+                            class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm font-bold text-white" />
+                        </div>
+                        <div>
+                          <label class="block text-[11px] text-slate-400 mb-1">3-Letter Code</label>
+                          <input type="text" maxlength="4" value="${escapeHtml(state.homeCode)}" onchange="commitState({ homeCode: this.value.toUpperCase() })"
+                            class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm font-black uppercase text-center text-white" />
+                        </div>
+                      </div>
+                      <div class="flex items-center justify-between pt-1">
+                        <span class="text-xs font-bold text-slate-300">Home Goals</span>
+                        <div class="flex items-center gap-2">
+                          <button onclick="commitState({ homeScore: Math.max(0, state.homeScore - 1) })" class="w-10 h-10 rounded-xl bg-slate-800 hover:bg-slate-700 font-black text-lg">-</button>
+                          <input type="number" min="0" value="${state.homeScore}" onchange="commitState({ homeScore: Math.max(0, parseInt(this.value, 10) || 0) })"
+                            class="w-16 h-10 bg-slate-900 border border-slate-700 rounded-xl text-center font-broadcast font-black text-2xl text-white" />
+                          <button onclick="commitState({ homeScore: state.homeScore + 1 })" class="w-10 h-10 rounded-xl bg-emerald-600 hover:bg-emerald-500 font-black text-lg text-white">+</button>
+                        </div>
+                      </div>
+                    </div>
+
+                    <!-- Away Team -->
+                    <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-4 space-y-3">
+                      <div class="flex items-center justify-between">
+                        <span class="text-xs font-extrabold uppercase tracking-wider text-amber-400">Away Team</span>
+                        <div class="flex items-center gap-2">
+                          <label class="text-xs text-slate-400">Color</label>
+                          <input type="color" value="${escapeHtml(state.awayColor)}" onchange="commitState({ awayColor: this.value })" class="w-8 h-7 rounded cursor-pointer bg-transparent border-0" />
+                        </div>
+                      </div>
+                      <div class="grid grid-cols-3 gap-2">
+                        <div class="col-span-2">
+                          <label class="block text-[11px] text-slate-400 mb-1">Team Name</label>
+                          <input type="text" value="${escapeHtml(state.awayName)}" onchange="commitState({ awayName: this.value })"
+                            class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm font-bold text-white" />
+                        </div>
+                        <div>
+                          <label class="block text-[11px] text-slate-400 mb-1">3-Letter Code</label>
+                          <input type="text" maxlength="4" value="${escapeHtml(state.awayCode)}" onchange="commitState({ awayCode: this.value.toUpperCase() })"
+                            class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm font-black uppercase text-center text-white" />
+                        </div>
+                      </div>
+                      <div class="flex items-center justify-between pt-1">
+                        <span class="text-xs font-bold text-slate-300">Away Goals</span>
+                        <div class="flex items-center gap-2">
+                          <button onclick="commitState({ awayScore: Math.max(0, state.awayScore - 1) })" class="w-10 h-10 rounded-xl bg-slate-800 hover:bg-slate-700 font-black text-lg">-</button>
+                          <input type="number" min="0" value="${state.awayScore}" onchange="commitState({ awayScore: Math.max(0, parseInt(this.value, 10) || 0) })"
+                            class="w-16 h-10 bg-slate-900 border border-slate-700 rounded-xl text-center font-broadcast font-black text-2xl text-white" />
+                          <button onclick="commitState({ awayScore: state.awayScore + 1 })" class="w-10 h-10 rounded-xl bg-emerald-600 hover:bg-emerald-500 font-black text-lg text-white">+</button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  <!-- Champions League Two-Leg Aggregate Badge Controls -->
+                  <div class="bg-indigo-950/35 border border-indigo-500/30 rounded-xl p-4 flex flex-wrap items-center justify-between gap-4">
+                    <div>
+                      <div class="font-bold text-sm text-indigo-300">Champions League / Two-Leg Aggregate Score Badge</div>
+                      <div class="text-xs text-slate-400">Enter 1st Leg goals (2nd Leg auto-adds live score → <strong class="text-white">AGG ${aggHome} - ${aggAway}</strong>)</div>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-3">
+                      <div class="flex items-center gap-1.5 text-xs">
+                        <span class="font-bold text-slate-300">1st Leg ${escapeHtml(state.homeCode)}:</span>
+                        <input type="number" min="0" value="${state.firstLegHome}" onchange="commitState({ firstLegHome: Math.max(0, parseInt(this.value, 10) || 0) })"
+                          class="w-14 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-center font-bold text-white" />
+                      </div>
+                      <div class="flex items-center gap-1.5 text-xs">
+                        <span class="font-bold text-slate-300">1st Leg ${escapeHtml(state.awayCode)}:</span>
+                        <input type="number" min="0" value="${state.firstLegAway}" onchange="commitState({ firstLegAway: Math.max(0, parseInt(this.value, 10) || 0) })"
+                          class="w-14 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-center font-bold text-white" />
+                      </div>
+                      ${renderToggleSwitch('tog-agg', state.aggregateVisible, 'commitState({ aggregateVisible: this.checked })')}
+                    </div>
+                  </div>
+
+                  <!-- Penalty Shootout Tracker Bar Controls -->
+                  <div class="bg-amber-950/25 border border-amber-500/30 rounded-xl p-4 space-y-3">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <div class="font-bold text-sm text-amber-300">Penalty Shootout Tracker Bar (Knockout Matches)</div>
+                        <div class="text-xs text-slate-400">Use +Goal / +Miss quick buttons or click any round circle directly</div>
+                      </div>
+                      <div class="flex items-center gap-2">
+                        <button onclick="resetPenalties()" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-300">Reset Pens</button>
+                        ${renderToggleSwitch('tog-pens', state.penaltiesVisible, 'commitState({ penaltiesVisible: this.checked })')}
+                      </div>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div class="bg-slate-950/80 rounded-lg p-2.5 space-y-2">
+                        <div class="flex items-center justify-between">
+                          <span class="font-bold text-xs text-slate-200">${escapeHtml(state.homeCode)} Kicks</span>
+                          <div class="flex items-center gap-1">
+                            <button onclick="recordPenaltyOutcome('home', 'scored')" class="px-2 py-0.5 rounded bg-emerald-600 hover:bg-emerald-500 text-[11px] font-black text-white">+Goal</button>
+                            <button onclick="recordPenaltyOutcome('home', 'missed')" class="px-2 py-0.5 rounded bg-red-600 hover:bg-red-500 text-[11px] font-black text-white">+Miss</button>
+                          </div>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-1.5">
+                          ${state.homePens.map((st, i) => `
+                            <button onclick="cyclePenaltySlot('home', ${i})" class="w-7 h-7 rounded-full border font-black text-xs transition ${st === 'scored' ? 'bg-emerald-500 border-emerald-200 text-white' : st === 'missed' ? 'bg-red-600 border-red-200 text-white' : 'bg-slate-800 border-slate-600 text-slate-400'}">
+                              ${st === 'scored' ? '✓' : st === 'missed' ? '✕' : i + 1}
+                            </button>
+                          `).join('')}
+                        </div>
+                      </div>
+                      <div class="bg-slate-950/80 rounded-lg p-2.5 space-y-2">
+                        <div class="flex items-center justify-between">
+                          <span class="font-bold text-xs text-slate-200">${escapeHtml(state.awayCode)} Kicks</span>
+                          <div class="flex items-center gap-1">
+                            <button onclick="recordPenaltyOutcome('away', 'scored')" class="px-2 py-0.5 rounded bg-emerald-600 hover:bg-emerald-500 text-[11px] font-black text-white">+Goal</button>
+                            <button onclick="recordPenaltyOutcome('away', 'missed')" class="px-2 py-0.5 rounded bg-red-600 hover:bg-red-500 text-[11px] font-black text-white">+Miss</button>
+                          </div>
+                        </div>
+                        <div class="flex flex-wrap items-center gap-1.5">
+                          ${state.awayPens.map((st, i) => `
+                            <button onclick="cyclePenaltySlot('away', ${i})" class="w-7 h-7 rounded-full border font-black text-xs transition ${st === 'scored' ? 'bg-emerald-500 border-emerald-200 text-white' : st === 'missed' ? 'bg-red-600 border-red-200 text-white' : 'bg-slate-800 border-slate-600 text-slate-400'}">
+                              ${st === 'scored' ? '✓' : st === 'missed' ? '✕' : i + 1}
+                            </button>
+                          `).join('')}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </section>
+
+              <!-- =================================================================
+                   2. CLOCK & MATCH FORMAT (1:1 Real-Time Clock)
+                   ================================================================= -->
+              <section class="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-xl">
+                <div class="px-5 py-3.5 bg-slate-800/70 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2">
+                  <div class="flex items-center gap-2.5">
+                    <span class="w-7 h-7 rounded-lg bg-indigo-600 text-white font-broadcast font-black flex items-center justify-center text-sm">2</span>
+                    <h2 class="font-broadcast font-black text-lg uppercase tracking-wide text-white">Clock & Match Format (1:1 Real-Time)</h2>
+                  </div>
+                  ${renderToggleSwitch('tog-clock', state.clockVisible, 'commitState({ clockVisible: this.checked })')}
+                </div>
+
+                <div class="p-5 space-y-4">
+                  <div class="flex flex-wrap items-center justify-between gap-4 bg-slate-950/80 border border-slate-800 rounded-xl p-4">
+                    <div class="flex items-center gap-4">
+                      <div data-live-clock class="font-broadcast font-black text-4xl text-white tabular-nums bg-slate-900 border border-slate-700 px-4 py-2 rounded-xl">
+                        ${formatMatchClock(elapsedSec)}
+                      </div>
+                      <div>
+                        <div class="text-xs font-bold uppercase ${state.clockRunning ? 'text-emerald-400' : 'text-amber-400'}">
+                          ${state.clockRunning ? '● RUNNING (1:1 REAL-TIME)' : '❚❚ PAUSED'}
+                        </div>
+                        <div class="text-xs text-slate-400 mt-0.5">Period: <strong class="text-white">${escapeHtml(state.period)}</strong></div>
+                      </div>
+                    </div>
+
+                    <div class="flex flex-wrap items-center gap-2">
+                      <button onclick="startClock()" class="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 font-bold text-sm text-white shadow">▶ Start</button>
+                      <button onclick="pauseClock()" class="px-4 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-500 font-bold text-sm text-white shadow">❚❚ Pause</button>
+                      <button onclick="resetClock(0, '1H')" class="px-4 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 font-bold text-sm text-slate-200">↺ Reset 00:00</button>
+                    </div>
+                  </div>
+
+                  <!-- Period Presets & Manual Set -->
+                  <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <div>
+                      <label class="block text-xs font-bold text-slate-400 mb-1">Match Period</label>
+                      <select onchange="commitState({ period: this.value })" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2.5 text-sm font-bold text-white">
+                        ${['PRE', '1H', 'HT', '2H', 'ET1', 'ET2', 'PEN', 'FT'].map(p =>
+                          `<option value="${p}" ${state.period === p ? 'selected' : ''}>${p}</option>`
+                        ).join('')}
+                      </select>
+                    </div>
+
+                    <div>
+                      <label class="block text-xs font-bold text-slate-400 mb-1">Stoppage / Added Time (+Mins)</label>
+                      <select onchange="commitState({ addedTime: parseInt(this.value, 10) || 0 })" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2.5 text-sm font-bold text-white">
+                        <option value="0" ${Number(state.addedTime) === 0 ? 'selected' : ''}>None (+0)</option>
+                        ${Array.from({ length: 15 }, (_, i) => i + 1).map(n =>
+                          `<option value="${n}" ${Number(state.addedTime) === n ? 'selected' : ''}>+${n} mins</option>`
+                        ).join('')}
+                      </select>
+                    </div>
+
+                    <div>
+                      <label class="block text-xs font-bold text-slate-400 mb-1">Set Exact Clock (MM : SS)</label>
+                      <div class="flex items-center gap-1.5">
+                        <input id="manual-min" type="number" min="0" max="150" value="${clockMins}" class="w-20 bg-slate-950 border border-slate-700 rounded-xl px-2.5 py-2 text-sm font-bold text-center text-white" />
+                        <span class="font-black">:</span>
+                        <input id="manual-sec" type="number" min="0" max="59" value="${clockSecs}" class="w-20 bg-slate-950 border border-slate-700 rounded-xl px-2.5 py-2 text-sm font-bold text-center text-white" />
+                        <button onclick="setManualClockTime(document.getElementById('manual-min').value, document.getElementById('manual-sec').value)"
+                          class="px-3 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-xs font-bold text-white">
+                          Set
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+
+                  <!-- Quick Kickoff Presets & Format -->
+                  <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+                    <div class="flex flex-wrap items-center gap-1.5">
+                      <span class="text-xs text-slate-400 font-semibold mr-1">Quick Jump:</span>
+                      <button onclick="resetClock(0, '1H')" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold">00:00 (1H)</button>
+                      <button onclick="resetClock(2700, 'HT')" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold">45:00 (HT)</button>
+                      <button onclick="resetClock(2700, '2H')" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold">45:00 (2H)</button>
+                      <button onclick="resetClock(5400, 'ET1')" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold">90:00 (ET1)</button>
+                      <button onclick="resetClock(6300, 'ET2')" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold">105:00 (ET2)</button>
+                    </div>
+                    <div class="flex items-center gap-2">
+                      <span class="text-xs text-slate-400 font-semibold">Format:</span>
+                      <select onchange="commitState({ matchFormat: this.value })" class="bg-slate-950 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs font-bold text-white">
+                        <option value="League" ${state.matchFormat === 'League' ? 'selected' : ''}>League</option>
+                        <option value="UCL Knockout" ${state.matchFormat === 'UCL Knockout' ? 'selected' : ''}>UCL Knockout</option>
+                        <option value="Cup Final" ${state.matchFormat === 'Cup Final' ? 'selected' : ''}>Cup Final</option>
+                      </select>
+                    </div>
+                  </div>
+                </div>
+              </section>
+
+              <!-- =================================================================
+                   3. GOAL CELEBRATION BANNER (Auto-Hiding + Own Goal + Dropdown/Custom Time + SFX)
+                   ================================================================= -->
+              <section class="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-xl">
+                <div class="px-5 py-3.5 bg-slate-800/70 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2">
+                  <div class="flex items-center gap-2.5">
+                    <span class="w-7 h-7 rounded-lg bg-emerald-600 text-white font-broadcast font-black flex items-center justify-center text-sm">3</span>
+                    <h2 class="font-broadcast font-black text-lg uppercase tracking-wide text-white">Goal Celebration Banner</h2>
+                  </div>
+                  <div class="flex items-center gap-3">
+                    <button onclick="playGoalSFX()" class="px-3 py-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-400/50 text-amber-300 text-xs font-bold">
+                      🔊 Test Goal Horn SFX
+                    </button>
+                    ${renderToggleSwitch('tog-goalbanner', state.goalBannerVisible, 'commitState({ goalBannerVisible: this.checked, goalBannerExpiresAt: this.checked ? Date.now() + (state.goalDurationSec * 1000) : 0 })')}
+                  </div>
+                </div>
+
+                <div class="p-5 space-y-4">
+                  <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
+                    <div>
+                      <label class="block text-xs font-bold text-slate-400 mb-1">Credited Team</label>
+                      <select onchange="commitState({ goalForm: { ...state.goalForm, team: this.value, scorer: (this.value === 'home' ? state.homeXI[8]?.name : state.awayXI[9]?.name) || '' } })"
+                        class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2.5 text-sm font-bold text-white">
+                        <option value="home" ${state.goalForm.team === 'home' ? 'selected' : ''}>Home (${escapeHtml(state.homeName)})</option>
+                        <option value="away" ${state.goalForm.team === 'away' ? 'selected' : ''}>Away (${escapeHtml(state.awayName)})</option>
+                      </select>
+                    </div>
+
+                    <div>
+                      <label class="block text-xs font-bold text-slate-400 mb-1">Select Scorer</label>
+                      <select onchange="commitState({ goalForm: { ...state.goalForm, scorer: this.value, customScorer: '' } })"
+                        class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2.5 text-sm font-bold text-white">
+                        ${goalTeamPlayers.map(p => `<option value="${escapeHtml(p.name)}" ${state.goalForm.scorer === p.name ? 'selected' : ''}>#${escapeHtml(p.num)} ${escapeHtml(p.name)}</option>`).join('')}
+                      </select>
+                    </div>
+
+                    <div>
+                      <label class="block text-xs font-bold text-slate-400 mb-1">Custom Scorer Override</label>
+                      <input type="text" placeholder="e.g. Sub / Defender" value="${escapeHtml(state.goalForm.customScorer)}"
+                        onchange="commitState({ goalForm: { ...state.goalForm, customScorer: this.value } })"
+                        class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2.5 text-sm font-semibold text-white" />
+                    </div>
+
+                    <div class="flex flex-col justify-end">
+                      <label class="flex items-center gap-2.5 bg-slate-950 border border-slate-700 rounded-xl px-3.5 py-2.5 cursor-pointer">
+                        <input type="checkbox" ${state.goalForm.isOwnGoal ? 'checked' : ''}
+                          onchange="commitState({ goalForm: { ...state.goalForm, isOwnGoal: this.checked } })"
+                          class="w-4 h-4 accent-amber-400 rounded" />
+                        <span class="text-sm font-extrabold text-amber-300">Own Goal (OG)</span>
+                      </label>
+                    </div>
+                  </div>
+
+                  <!-- Goal Time Selection: Drop-Down Menu + Custom Added-Time Input -->
+                  <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-slate-950/70 border border-slate-800 rounded-xl p-3.5">
+                    <div>
+                      <label class="block text-xs font-bold text-slate-400 mb-1">Goal Minute (Drop-Down)</label>
+                      <select onchange="commitState({ goalForm: { ...state.goalForm, minuteDropdown: this.value, minuteCustom: '' } })"
+                        class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm font-bold text-white">
+                        ${generateGoalMinuteOptions(state.goalForm.minuteDropdown)}
+                      </select>
+                    </div>
+
+                    <div>
+                      <label class="block text-xs font-bold text-slate-400 mb-1">Custom Added Time (e.g. 45+2 or 90+4)</label>
+                      <input type="text" placeholder="e.g. 45+2 or 90+4" value="${escapeHtml(state.goalForm.minuteCustom)}"
+                        onchange="commitState({ goalForm: { ...state.goalForm, minuteCustom: this.value } })"
+                        class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm font-bold text-amber-300" />
+                    </div>
+
+                    <div>
+                      <label class="block text-xs font-bold text-slate-400 mb-1">Display Duration (Sec)</label>
+                      <div class="flex items-center gap-2">
+                        <input type="number" min="2" max="20" value="${state.goalDurationSec}"
+                          onchange="commitState({ goalDurationSec: Math.max(2, parseInt(this.value, 10) || 6) })"
+                          class="w-20 bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-2 text-sm font-bold text-center text-white" />
+                        <label class="inline-flex items-center gap-1.5 text-xs text-slate-300 cursor-pointer">
+                          <input type="checkbox" ${state.goalAutoSound ? 'checked' : ''} onchange="commitState({ goalAutoSound: this.checked })" class="accent-emerald-500" />
+                          Auto SFX
+                        </label>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div class="flex flex-wrap items-center gap-3">
+                    <button onclick="triggerGoalCelebration(true)" class="flex-1 min-w-[210px] py-3 px-4 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 font-broadcast font-black uppercase tracking-wider text-base text-white shadow-lg">
+                      ⚽ TRIGGER GOAL BANNER (+1 Score)
+                    </button>
+                    <button onclick="triggerGoalCelebration(false)" class="py-3 px-4 rounded-xl bg-indigo-600 hover:bg-indigo-500 font-broadcast font-bold uppercase tracking-wider text-sm text-white">
+                      Banner Only
+                    </button>
+                    <button onclick="commitState({ goalBannerVisible: false, goalBannerExpiresAt: 0 })" class="py-3 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 font-bold text-xs text-slate-300">
+                      Clear Banner
+                    </button>
+                  </div>
+                </div>
+              </section>
+
+              <!-- =================================================================
+                   4. VAR / DISALLOWED GOAL ALERT
+                   ================================================================= -->
+              <section class="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-xl">
+                <div class="px-5 py-3.5 bg-slate-800/70 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2">
+                  <div class="flex items-center gap-2.5">
+                    <span class="w-7 h-7 rounded-lg bg-amber-500 text-slate-950 font-broadcast font-black flex items-center justify-center text-sm">4</span>
+                    <h2 class="font-broadcast font-black text-lg uppercase tracking-wide text-white">VAR / Disallowed Goal Alert</h2>
+                  </div>
+                  ${renderToggleSwitch('tog-var', state.varVisible, 'commitState({ varVisible: this.checked })')}
+                </div>
+
+                <div class="p-5 space-y-4">
+                  <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                    <button onclick="triggerVarPreset('check')" class="py-2.5 px-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-broadcast font-black uppercase text-sm shadow">
+                      📺 VAR CHECK
+                    </button>
+                    <button onclick="triggerVarPreset('disallowed')" class="py-2.5 px-3 rounded-xl bg-red-600 hover:bg-red-500 text-white font-broadcast font-black uppercase text-sm shadow">
+                      ✕ GOAL DISALLOWED
+                    </button>
+                    <button onclick="triggerVarPreset('stands')" class="py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-broadcast font-black uppercase text-sm shadow">
+                      ✓ GOAL STANDS
+                    </button>
+                    <button onclick="triggerVarPreset('penalty')" class="py-2.5 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-broadcast font-black uppercase text-sm shadow">
+                      ! PENALTY CHECK
+                    </button>
+                  </div>
+
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                      <label class="block text-xs font-bold text-slate-400 mb-1">Alert Headline</label>
+                      <input type="text" value="${escapeHtml(state.varTitle)}" onchange="commitState({ varTitle: this.value })"
+                        class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm font-bold text-white" />
+                    </div>
+                    <div>
+                      <label class="block text-xs font-bold text-slate-400 mb-1">Custom Detail Line</label>
+                      <input type="text" value="${escapeHtml(state.varSubtitle)}" onchange="commitState({ varSubtitle: this.value })"
+                        class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm font-semibold text-slate-200" />
+                    </div>
+                  </div>
+
+                  <div class="flex items-center gap-3">
+                    <button onclick="commitState({ varVisible: true })" class="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 text-xs font-black uppercase text-white">
+                      SHOW ALERT
+                    </button>
+                    <button onclick="commitState({ varVisible: false, varExpiresAt: 0 })" class="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold uppercase text-slate-300">
+                      HIDE ALERT
+                    </button>
+                  </div>
+                </div>
+              </section>
+
+              <!-- =================================================================
+                   5. STARTING XI & CARD MANAGER (Home/Away Switch + Yellow/Red Cards)
+                   ================================================================= -->
+              <section class="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-xl">
+                <div class="px-5 py-3.5 bg-slate-800/70 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2">
+                  <div class="flex items-center gap-2.5">
+                    <span class="w-7 h-7 rounded-lg bg-indigo-600 text-white font-broadcast font-black flex items-center justify-center text-sm">5</span>
+                    <h2 class="font-broadcast font-black text-lg uppercase tracking-wide text-white">Starting XI & Card Manager</h2>
+                  </div>
+                  ${renderToggleSwitch('tog-lineups', state.lineupVisible, 'commitState({ lineupVisible: this.checked })')}
+                </div>
+
+                <div class="p-5 space-y-4">
+                  <!-- Overlay View Mode (Auto-Cycle / Home Only / Away Only) -->
+                  <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-3">
+                    <div class="flex flex-wrap items-center gap-2">
+                      <span class="text-xs font-bold text-slate-400">Display Mode:</span>
+                      <button onclick="commitState({ lineupViewMode: 'auto' })" class="px-3 py-1.5 rounded-lg text-xs font-black uppercase ${state.lineupViewMode === 'auto' ? 'bg-emerald-600 text-white' : 'bg-slate-800 text-slate-300'}">
+                        Auto-Cycle
+                      </button>
+                      <button onclick="commitState({ lineupViewMode: 'home', lineupActiveTeam: 'home' })" class="px-3 py-1.5 rounded-lg text-xs font-black uppercase ${state.lineupViewMode === 'home' ? 'bg-indigo-600 text-white' : 'bg-slate-800 text-slate-300'}">
+                        Home Only (${escapeHtml(state.homeCode)})
+                      </button>
+                      <button onclick="commitState({ lineupViewMode: 'away', lineupActiveTeam: 'away' })" class="px-3 py-1.5 rounded-lg text-xs font-black uppercase ${state.lineupViewMode === 'away' ? 'bg-indigo-600 text-white' : 'bg-slate-800 text-slate-300'}">
+                        Away Only (${escapeHtml(state.awayCode)})
+                      </button>
+                    </div>
+
+                    <div class="flex items-center gap-2">
+                      <span class="text-xs text-slate-400 font-semibold">Cycle Sec:</span>
+                      <input type="number" min="4" max="60" value="${state.lineupCycleSec}" onchange="commitState({ lineupCycleSec: Math.max(4, parseInt(this.value, 10) || 12) })"
+                        class="w-14 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-xs font-bold text-center text-white" />
+                    </div>
+                  </div>
+
+                  <!-- Squad Editor Tabs (Home vs Away) -->
+                  <div class="flex items-center justify-between border-b border-slate-800 pb-2">
+                    <div class="flex items-center gap-2">
+                      <button onclick="controlLineupTab = 'home'; renderApp();" class="px-4 py-2 rounded-xl text-xs font-black uppercase transition ${controlLineupTab === 'home' ? 'bg-white text-slate-950' : 'bg-slate-800 text-slate-300'}">
+                        Edit ${escapeHtml(state.homeName)}
+                      </button>
+                      <button onclick="controlLineupTab = 'away'; renderApp();" class="px-4 py-2 rounded-xl text-xs font-black uppercase transition ${controlLineupTab === 'away' ? 'bg-white text-slate-950' : 'bg-slate-800 text-slate-300'}">
+                        Edit ${escapeHtml(state.awayName)}
+                      </button>
+                    </div>
+                    <button onclick="bulkModalTeam = '${controlLineupTab}'; renderApp();" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold text-indigo-300">
+                      📋 Paste Bulk Lineup
+                    </button>
+                  </div>
+
+                  <!-- Starting XI & Bench Grid -->
+                  <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                    <!-- Starting XI -->
+                    <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-3.5">
+                      <div class="text-xs font-extrabold uppercase tracking-wider text-emerald-400 mb-2.5">
+                        Starting XI (Number • Name • Card Badges)
+                      </div>
+                      <div class="space-y-1.5">
+                        ${activeEditorXI.map((p, idx) => `
+                          <div class="flex items-center gap-1.5">
+                            <input type="text" value="${escapeHtml(p.num)}" onchange="updatePlayer('${controlLineupTab}', 'xi', ${idx}, 'num', this.value)"
+                              class="w-10 bg-slate-900 border border-slate-700 rounded-lg px-1 py-1.5 text-xs font-black text-center text-amber-300" />
+                            <input type="text" value="${escapeHtml(p.name)}" onchange="updatePlayer('${controlLineupTab}', 'xi', ${idx}, 'name', this.value)"
+                              class="flex-1 min-w-0 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-xs font-bold text-white" />
+                            <button onclick="updatePlayer('${controlLineupTab}', 'xi', ${idx}, 'card', '${p.card === 'yellow' ? 'none' : 'yellow'}')" title="Yellow Card"
+                              class="w-7 h-7 rounded-lg border text-[11px] font-black flex items-center justify-center ${p.card === 'yellow' ? 'bg-yellow-400 border-white text-slate-950' : 'bg-slate-900 border-slate-700 text-yellow-400 opacity-65 hover:opacity-100'}">
+                              YC
+                            </button>
+                            <button onclick="updatePlayer('${controlLineupTab}', 'xi', ${idx}, 'card', '${p.card === 'second-yellow' ? 'none' : 'second-yellow'}')" title="2nd Yellow / Red"
+                              class="w-7 h-7 rounded-lg border text-[10px] font-black flex items-center justify-center ${p.card === 'second-yellow' ? 'bg-gradient-to-r from-yellow-400 to-red-600 border-white text-slate-950' : 'bg-slate-900 border-slate-700 text-orange-400 opacity-65 hover:opacity-100'}">
+                              2Y
+                            </button>
+                            <button onclick="updatePlayer('${controlLineupTab}', 'xi', ${idx}, 'card', '${p.card === 'red' ? 'none' : 'red'}')" title="Straight Red Card"
+                              class="w-7 h-7 rounded-lg border text-[11px] font-black flex items-center justify-center ${p.card === 'red' ? 'bg-red-600 border-white text-white' : 'bg-slate-900 border-slate-700 text-red-500 opacity-65 hover:opacity-100'}">
+                              RC
+                            </button>
+                            ${p.card !== 'none' ? `
+                              <button onclick="updatePlayer('${controlLineupTab}', 'xi', ${idx}, 'card', 'none')" title="Clear Card"
+                                class="w-6 h-7 rounded-lg bg-slate-800 hover:bg-slate-700 text-[10px] font-bold text-slate-300">
+                                ✕
+                              </button>
+                            ` : ''}
+                          </div>
+                        `).join('')}
+                      </div>
+                    </div>
+
+                    <!-- Bench / Substitutes -->
+                    <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-3.5">
+                      <div class="text-xs font-extrabold uppercase tracking-wider text-sky-400 mb-2.5">
+                        Substitutes / Bench (Up to 9)
+                      </div>
+                      <div class="space-y-1.5">
+                        ${activeEditorBench.map((b, idx) => `
+                          <div class="flex items-center gap-1.5">
+                            <input type="text" value="${escapeHtml(b.num)}" onchange="updatePlayer('${controlLineupTab}', 'bench', ${idx}, 'num', this.value)"
+                              class="w-10 bg-slate-900 border border-slate-700 rounded-lg px-1 py-1.5 text-xs font-black text-center text-slate-300" />
+                            <input type="text" value="${escapeHtml(b.name)}" onchange="updatePlayer('${controlLineupTab}', 'bench', ${idx}, 'name', this.value)"
+                              class="flex-1 min-w-0 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-xs font-semibold text-white" />
+                            <button onclick="updatePlayer('${controlLineupTab}', 'bench', ${idx}, 'card', '${b.card === 'yellow' ? 'none' : 'yellow'}')" title="Bench Yellow Card"
+                              class="w-7 h-7 rounded-lg border text-[11px] font-black flex items-center justify-center ${b.card === 'yellow' ? 'bg-yellow-400 border-white text-slate-950' : 'bg-slate-900 border-slate-700 text-yellow-400 opacity-55 hover:opacity-100'}">
+                              YC
+                            </button>
+                            <button onclick="updatePlayer('${controlLineupTab}', 'bench', ${idx}, 'card', '${b.card === 'red' ? 'none' : 'red'}')" title="Bench Red Card"
+                              class="w-7 h-7 rounded-lg border text-[11px] font-black flex items-center justify-center ${b.card === 'red' ? 'bg-red-600 border-white text-white' : 'bg-slate-900 border-slate-700 text-red-500 opacity-55 hover:opacity-100'}">
+                              RC
+                            </button>
+                          </div>
+                        `).join('')}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </section>
+
+              <!-- =================================================================
+                   6. SUBSTITUTION BUILDER (Typed Sub Time + On-Screen Graphic + SFX)
+                   ================================================================= -->
+              <section class="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-xl">
+                <div class="px-5 py-3.5 bg-slate-800/70 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2">
+                  <div class="flex items-center gap-2.5">
+                    <span class="w-7 h-7 rounded-lg bg-indigo-600 text-white font-broadcast font-black flex items-center justify-center text-sm">6</span>
+                    <h2 class="font-broadcast font-black text-lg uppercase tracking-wide text-white">Substitution Builder</h2>
+                  </div>
+                  <div class="flex items-center gap-3">
+                    <button onclick="playSubSFX()" class="px-3 py-1.5 rounded-lg bg-sky-500/20 hover:bg-sky-500/30 border border-sky-400/50 text-sky-300 text-xs font-bold">
+                      🔊 Test Sub Chime SFX
+                    </button>
+                    ${renderToggleSwitch('tog-subbanner', state.subBannerVisible, 'commitState({ subBannerVisible: this.checked, subBannerExpiresAt: this.checked ? Date.now() + (state.subDurationSec * 1000) : 0 })')}
+                  </div>
+                </div>
+
+                <div class="p-5 space-y-4">
+                  <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
+                    <div>
+                      <label class="block text-xs font-bold text-slate-400 mb-1">Team</label>
+                      <select onchange="const t = this.value; commitState({ subForm: { ...state.subForm, team: t, outId: (t === 'home' ? state.homeXI[10]?.id : state.awayXI[10]?.id) || '', inId: (t === 'home' ? state.homeBench[5]?.id : state.awayBench[5]?.id) || '' } })"
+                        class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2.5 text-sm font-bold text-white">
+                        <option value="home" ${state.subForm.team === 'home' ? 'selected' : ''}>Home (${escapeHtml(state.homeName)})</option>
+                        <option value="away" ${state.subForm.team === 'away' ? 'selected' : ''}>Away (${escapeHtml(state.awayName)})</option>
+                      </select>
+                    </div>
+
+                    <div>
+                      <label class="block text-xs font-bold text-rose-400 mb-1">▼ Player OUT (XI)</label>
+                      <select onchange="commitState({ subForm: { ...state.subForm, outId: this.value } })"
+                        class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2.5 text-sm font-bold text-white">
+                        ${subXIPlayers.map(p => `<option value="${p.id}" ${state.subForm.outId === p.id ? 'selected' : ''}>#${escapeHtml(p.num)} ${escapeHtml(p.name)}</option>`).join('')}
+                      </select>
+                    </div>
+
+                    <div>
+                      <label class="block text-xs font-bold text-emerald-400 mb-1">▲ Player IN (Bench)</label>
+                      <select onchange="commitState({ subForm: { ...state.subForm, inId: this.value } })"
+                        class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2.5 text-sm font-bold text-white">
+                        ${subBenchPlayers.filter(b => b.name.trim()).map(b => `<option value="${b.id}" ${state.subForm.inId === b.id ? 'selected' : ''}>#${escapeHtml(b.num)} ${escapeHtml(b.name)}</option>`).join('')}
+                      </select>
+                    </div>
+
+                    <div>
+                      <label class="block text-xs font-bold text-amber-300 mb-1">Substitution Minute</label>
+                      <input type="text" placeholder="e.g. 64 or 90+1" value="${escapeHtml(state.subForm.minute)}"
+                        onchange="commitState({ subForm: { ...state.subForm, minute: this.value } })"
+                        class="w-full bg-slate-950 border border-amber-500/50 rounded-xl px-3 py-2.5 text-sm font-black text-amber-300" />
+                    </div>
+                  </div>
+
+                  <div class="flex flex-wrap items-center justify-between gap-3 bg-slate-950/70 border border-slate-800 rounded-xl px-4 py-2.5">
+                    <div class="flex flex-wrap items-center gap-4 text-xs">
+                      <label class="inline-flex items-center gap-2 text-slate-200 font-semibold cursor-pointer">
+                        <input type="checkbox" ${state.subAutoSwapLineup ? 'checked' : ''} onchange="commitState({ subAutoSwapLineup: this.checked })" class="accent-emerald-500" />
+                        Auto-swap players in Starting XI & Bench
+                      </label>
+                      <label class="inline-flex items-center gap-2 text-slate-200 font-semibold cursor-pointer">
+                        <input type="checkbox" ${state.subAutoSound ? 'checked' : ''} onchange="commitState({ subAutoSound: this.checked })" class="accent-emerald-500" />
+                        Auto-play Sub Chime SFX
+                      </label>
+                    </div>
+                    <div class="flex items-center gap-2 text-xs">
+                      <span class="text-slate-400">Duration (Sec):</span>
+                      <input type="number" min="2" max="20" value="${state.subDurationSec}" onchange="commitState({ subDurationSec: Math.max(2, parseInt(this.value, 10) || 6) })"
+                        class="w-14 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1 text-center font-bold text-white" />
+                    </div>
+                  </div>
+
+                  <div class="flex items-center gap-3">
+                    <button onclick="triggerSubstitution()" class="flex-1 py-3 px-4 rounded-xl bg-gradient-to-r from-indigo-600 to-blue-600 hover:from-indigo-500 hover:to-blue-500 font-broadcast font-black uppercase tracking-wider text-base text-white shadow-lg">
+                      ⇄ TRIGGER SUBSTITUTION
+                    </button>
+                    <button onclick="commitState({ subBannerVisible: false, subBannerExpiresAt: 0 })" class="py-3 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 font-bold text-xs text-slate-300">
+                      Hide Now
+                    </button>
+                  </div>
+                </div>
+              </section>
+
+              <!-- =================================================================
+                   7. SCROLLING NEWS TICKER
+                   ================================================================= -->
+              <section class="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-xl">
+                <div class="px-5 py-3.5 bg-slate-800/70 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2">
+                  <div class="flex items-center gap-2.5">
+                    <span class="w-7 h-7 rounded-lg bg-rose-600 text-white font-broadcast font-black flex items-center justify-center text-sm">7</span>
+                    <h2 class="font-broadcast font-black text-lg uppercase tracking-wide text-white">Scrolling News Ticker</h2>
+                  </div>
+                  ${renderToggleSwitch('tog-ticker', state.tickerVisible, 'commitState({ tickerVisible: this.checked })')}
+                </div>
+
+                <div class="p-5 space-y-4">
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                      <label class="block text-xs font-bold text-slate-400 mb-1">Left Badge Text</label>
+                      <input type="text" value="${escapeHtml(state.tickerBadge)}" onchange="commitState({ tickerBadge: this.value })"
+                        class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm font-black uppercase text-white" />
+                    </div>
+                    <div>
+                      <label class="block text-xs font-bold text-slate-400 mb-1">Scroll Speed (${state.tickerSpeedSec}s — lower is faster)</label>
+                      <input type="range" min="10" max="60" value="${state.tickerSpeedSec}" onchange="commitState({ tickerSpeedSec: parseInt(this.value, 10) })"
+                        class="w-full accent-rose-500 mt-2" />
+                    </div>
+                  </div>
+
+                  <div class="space-y-2">
+                    <div class="flex items-center justify-between">
+                      <span class="text-xs font-bold uppercase tracking-wider text-slate-400">Ticker Headlines</span>
+                      <button onclick="commitState({ tickerItems: [...state.tickerItems, 'NEW MATCH UPDATE / BREAKING NEWS'] })"
+                        class="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white">
+                        + Add Headline
+                      </button>
+                    </div>
+                    ${state.tickerItems.map((txt, i) => `
+                      <div class="flex items-center gap-2">
+                        <input type="text" value="${escapeHtml(txt)}"
+                          onchange="const next = [...state.tickerItems]; next[${i}] = this.value; commitState({ tickerItems: next });"
+                          class="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm font-semibold text-white" />
+                        <button onclick="const next = state.tickerItems.filter((_, idx) => idx !== ${i}); commitState({ tickerItems: next });"
+                          class="px-3 py-2 rounded-xl bg-rose-950 hover:bg-rose-900 border border-rose-800 text-rose-300 text-xs font-bold">
+                          ✕
+                        </button>
+                      </div>
+                    `).join('')}
+                  </div>
+                </div>
+              </section>
+
+              <div class="flex justify-end pt-2">
+                <button onclick="localStorage.removeItem('${STORAGE_KEY}'); state = structuredClone(DEFAULT_STATE); commitState({}); showToast('Reset to default match template.');"
+                  class="px-4 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-800 text-xs font-semibold text-slate-400">
+                  Reset All Settings to Default Match
+                </button>
+              </div>
+            </main>
+
+            <!-- RIGHT STICKY SIDEBAR: LIVE MINI 9:16 PREVIEW + MASTER AUDIO + PRISM SETUP GUIDE -->
+            <aside class="xl:col-span-4 xl:sticky xl:top-20 space-y-5">
+
+              <!-- Live 9:16 Mini Preview Card -->
+              <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow-xl flex flex-col items-center">
+                <div class="w-full flex items-center justify-between mb-3">
+                  <span class="font-broadcast font-black uppercase tracking-wider text-sm text-white">Live 9:16 Overlay Preview</span>
+                  <div class="flex items-center gap-1 bg-slate-950 p-1 rounded-lg border border-slate-800 text-[11px]">
+                    <button onclick="commitState({ overlayBackdrop: 'transparent' })" class="px-2 py-0.5 rounded font-bold ${state.overlayBackdrop === 'transparent' ? 'bg-indigo-600 text-white' : 'text-slate-400'}">Transparent</button>
+                    <button onclick="commitState({ overlayBackdrop: 'studio' })" class="px-2 py-0.5 rounded font-bold ${state.overlayBackdrop === 'studio' ? 'bg-indigo-600 text-white' : 'text-slate-400'}">Dark</button>
+                    <button onclick="commitState({ overlayBackdrop: 'chroma' })" class="px-2 py-0.5 rounded font-bold ${state.overlayBackdrop === 'chroma' ? 'bg-emerald-600 text-white' : 'text-slate-400'}">Chroma</button>
+                  </div>
+                </div>
+
+                <div class="mini-preview-frame ${miniBackdropClass}">
+                  <div class="mini-preview-inner">
+                    ${buildOverlayInnerHtml(true)}
+                  </div>
+                </div>
+
+                <p class="text-[11px] text-slate-400 text-center mt-3 leading-relaxed">
+                  Tip: Keep Backdrop set to <strong class="text-slate-200">Transparent</strong> when pasting into PRISM Live Studio's Web Widget (<code class="text-amber-300">1080×1920</code>).
+                </p>
+              </div>
+
+              <!-- Master Sound Effects Mixer -->
+              <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow-xl space-y-3">
+                <div class="flex items-center justify-between">
+                  <span class="font-broadcast font-black uppercase tracking-wider text-sm text-white">🔊 Broadcast Audio & SFX Mixer</span>
+                  <button onclick="commitState({ sfxMuted: !state.sfxMuted })"
+                    class="px-2.5 py-1 rounded-lg text-xs font-extrabold ${state.sfxMuted ? 'bg-red-600 text-white' : 'bg-emerald-600 text-white'}">
+                    ${state.sfxMuted ? 'MUTED' : 'ACTIVE'}
+                  </button>
+                </div>
+                <div class="flex items-center gap-3">
+                  <span class="text-xs text-slate-400">Volume</span>
+                  <input type="range" min="0" max="1" step="0.05" value="${state.sfxVolume}"
+                    onchange="commitState({ sfxVolume: parseFloat(this.value) })"
+                    class="flex-1 accent-indigo-500" />
+                  <span class="text-xs font-bold text-slate-200 w-9 text-right">${Math.round((Number(state.sfxVolume) || 0) * 100)}%</span>
+                </div>
+                <div class="grid grid-cols-2 gap-2 pt-1">
+                  <button onclick="playGoalSFX()" class="py-2 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-amber-300 border border-slate-700">
+                    ⚽ Goal Horn + Roar
+                  </button>
+                  <button onclick="playSubSFX()" class="py-2 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-sky-300 border border-slate-700">
+                    ⇄ Sub Chime
+                  </button>
+                </div>
+              </div>
+
+              <!-- PRISM Live Studio Quick Instructions -->
+              <div class="bg-indigo-950/30 border border-indigo-500/30 rounded-2xl p-4 text-xs text-slate-300 space-y-1.5">
+                <div class="font-broadcast font-black uppercase tracking-wider text-sm text-indigo-300">PRISM Live Studio Setup</div>
+                <p>1. Click <strong>Copy PRISM Overlay URL</strong> above.</p>
+                <p>2. In PRISM Live Studio, add a <strong>Web Widget</strong> (1080×1920) and paste the URL.</p>
+                <p>3. Wait 1–2s for the status pill above to turn <strong class="text-emerald-400">PRISM CONNECTED (1)</strong>. Every edit syncs live across browsers & PRISM!</p>
+              </div>
+            </aside>
+
+          </div>
+
+          <!-- Bulk Lineup Paste Modal -->
+          ${bulkModalTeam ? `
+            <div class="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+              <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-lg w-full p-5 space-y-4 shadow-2xl">
+                <div class="flex items-center justify-between">
+                  <h3 class="font-broadcast font-black text-lg uppercase text-white">
+                    Quick Paste Lineup (${bulkModalTeam === 'home' ? escapeHtml(state.homeName) : escapeHtml(state.awayName)})
+                  </h3>
+                  <button onclick="bulkModalTeam = null; renderApp();" class="text-slate-400 hover:text-white font-bold">✕</button>
+                </div>
+                <p class="text-xs text-slate-400">
+                  Paste one player per line as <code class="text-amber-300">Number Name</code> (first 11 go to Starting XI, next 9 go to Bench):
+                </p>
+                <textarea id="bulk-lineup-textarea" rows="12" class="w-full bg-slate-950 border border-slate-700 rounded-xl p-3 text-xs font-mono text-white"
+                  placeholder="1 Raya&#10;4 White&#10;2 Saliba&#10;...">${[
+                    ...(bulkModalTeam === 'home' ? state.homeXI : state.awayXI),
+                    ...(bulkModalTeam === 'home' ? state.homeBench : state.awayBench)
+                  ].map(p => `${p.num} ${p.name}`).join('\n')}</textarea>
+                <div class="flex justify-end gap-2">
+                  <button onclick="bulkModalTeam = null; renderApp();" class="px-4 py-2 rounded-xl bg-slate-800 text-xs font-bold">Cancel</button>
+                  <button onclick="applyBulkLineup()" class="px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-bold text-white">Apply Squad</button>
+                </div>
+              </div>
+            </div>
+          ` : ''}
+        </div>
+      `;
+    }
+
+    function applyBulkLineup() {
+      const ta = document.getElementById('bulk-lineup-textarea');
+      if (!ta || !bulkModalTeam) return;
+      const lines = ta.value.split('\n').map(l => l.trim()).filter(Boolean);
+      const parsed = lines.map((line, i) => {
+        const match = line.match(/^(\d+)\s+(.+)$/);
+        return {
+          id: `${bulkModalTeam}_p_${i}_${Date.now()}`,
+          num: match ? match[1] : String(i + 1),
+          name: match ? match[2].trim() : line,
+          card: 'none',
+          subbedOut: false
+        };
+      });
+
+      const xi = parsed.slice(0, 11);
+      while (xi.length < 11) {
+        xi.push({ id: `xi_pad_${xi.length}`, num: String(xi.length + 1), name: 'Player', card: 'none', subbedOut: false });
+      }
+      const bench = parsed.slice(11, 20);
+      while (bench.length < 9) {
+        bench.push({ id: `bn_pad_${bench.length}`, num: String(12 + bench.length), name: '', card: 'none' });
+      }
+
+      const teamKey = bulkModalTeam;
+      bulkModalTeam = null;
+      commitState(teamKey === 'home' ? { homeXI: xi, homeBench: bench } : { awayXI: xi, awayBench: bench });
+      showToast('Squad lineup updated!');
+    }
+
+    // Master Render Router
+    function renderApp() {
+      applyBodyBackdrop();
+      const root = document.getElementById('app');
+      if (!root) return;
+      if (viewMode === 'overlay') {
+        root.innerHTML = renderOverlayView();
+      } else {
+        root.innerHTML = renderControlDockView();
+      }
+    }
+
+    // Initialize on load
+    window.addEventListener('DOMContentLoaded', () => {
+      renderApp();
+      initPeerSync();
+    });
+  </script>
+</body>
+</html>
