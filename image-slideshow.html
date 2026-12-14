@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>PRISM Infinite Slideshow</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: transparent; /* Transparent by default so it layers cleanly */
+    }
+
+    #slideshow {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+    }
+
+    .slide {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover; /* Use 'contain' if you don't want edges cropped */
+      opacity: 0;
+      transition: opacity var(--fade-ms, 800ms) ease-in-out;
+      will-change: opacity;
+      pointer-events: none;
+    }
+
+    .slide.active {
+      opacity: 1;
+    }
+  </style>
+</head>
+<body>
+  <div id="slideshow"></div>
+
+  <script>
+    // ==========================================
+    // 1. CONFIGURATION (Edit your images & timing)
+    // ==========================================
+    const CONFIG = {
+      intervalMs: 6000,   // Time each image stays on screen (6000 = 6 seconds)
+      fadeMs: 800,        // Crossfade transition duration (800 = 0.8 seconds)
+      fitMode: "cover",   // "cover" fills the widget box; "contain" shows full image without cropping
+      images: [
+        // Replace these with your image filenames (if in same GitHub folder) or full HTTPS URLs
+        "slide1.jpg",
+        "slide2.jpg",
+        "slide3.jpg"
+      ]
+    };
+
+    // ==========================================
+    // 2. LIGHTWEIGHT INFINITE LOOP ENGINE
+    // ==========================================
+    const container = document.getElementById("slideshow");
+    document.documentElement.style.setProperty("--fade-ms", `${CONFIG.fadeMs}ms`);
+
+    const slides = CONFIG.images.map((src, index) => {
+      const img = document.createElement("img");
+      img.src = src;
+      img.alt = "";
+      img.className = index === 0 ? "slide active" : "slide";
+      img.style.objectFit = CONFIG.fitMode;
+      img.decoding = "async";
+      container.appendChild(img);
+      return img;
+    });
+
+    if (slides.length > 1) {
+      let current = 0;
+      setInterval(() => {
+        slides[current].classList.remove("active");
+        current = (current + 1) % slides.length;
+        slides[current].classList.add("active");
+      }, CONFIG.intervalMs);
+    }
+  </script>
+</body>
+</html>
