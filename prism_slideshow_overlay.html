@@ -1,0 +1,2604 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PRISM Live Studio — Infinite Slideshow Overlay</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --accent: #00e5ff;
+      --accent-soft: rgba(0, 229, 255, 0.24);
+      --radius: 18px;
+      --transition-ms: 850ms;
+      --kb-scale-end: 1.08;
+      --stage-pad: clamp(16px, 3vw, 42px);
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    html,
+    body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      user-select: none;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Backdrop preview modes */
+    body.bg-transparent-mode {
+      background: rgba(0, 0, 0, 0) !important;
+    }
+
+    body.bg-grid-mode {
+      background-color: #090d16;
+      background-image:
+        linear-gradient(to right, rgba(255, 255, 255, 0.045) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(255, 255, 255, 0.045) 1px, transparent 1px);
+      background-size: 32px 32px;
+    }
+
+    body.bg-chroma-mode {
+      background-color: #00b140;
+    }
+
+    body.bg-dark-mode {
+      background-color: #05070b;
+    }
+
+    /* Main broadcast stage */
+    #broadcast-root {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+
+    #stage-wrapper {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: padding 0.2s ease;
+    }
+
+    #stage-wrapper.has-margin {
+      padding: var(--stage-pad);
+    }
+
+    #slideshow-frame {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      border-radius: var(--radius);
+      background: rgba(10, 14, 22, 0.28);
+      transition: width 0.22s ease, height 0.22s ease, border-radius 0.22s ease, box-shadow 0.22s ease;
+    }
+
+    /* Aspect Ratio Lock Rules for Main Stage */
+    #stage-wrapper.aspect-16-9 #slideshow-frame {
+      width: min(100%, calc((100vh - (var(--stage-pad) * 2)) * 16 / 9));
+      height: min(100%, calc((100vw - (var(--stage-pad) * 2)) * 9 / 16));
+      max-width: 100%;
+      max-height: 100%;
+    }
+
+    #stage-wrapper:not(.has-margin).aspect-16-9 #slideshow-frame {
+      width: min(100vw, calc(100vh * 16 / 9));
+      height: min(100vh, calc(100vw * 9 / 16));
+    }
+
+    #stage-wrapper.aspect-9-16 #slideshow-frame {
+      width: min(100%, calc((100vh - (var(--stage-pad) * 2)) * 9 / 16));
+      height: min(100%, calc((100vw - (var(--stage-pad) * 2)) * 16 / 9));
+      max-width: 100%;
+      max-height: 100%;
+    }
+
+    #stage-wrapper:not(.has-margin).aspect-9-16 #slideshow-frame {
+      width: min(100vw, calc(100vh * 9 / 16));
+      height: min(100vh, calc(100vw * 16 / 9));
+    }
+
+    /* Frame styles */
+    #slideshow-frame.frame-borderless {
+      background: transparent;
+      border: none;
+      box-shadow: none;
+    }
+
+    #slideshow-frame.frame-glass {
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.24);
+    }
+
+    #slideshow-frame.frame-neon {
+      border: 2px solid var(--accent);
+      box-shadow: 0 0 28px var(--accent-soft), 0 20px 52px rgba(0, 0, 0, 0.55);
+    }
+
+    #slideshow-frame.frame-lower-third {
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      border-bottom: 4px solid var(--accent);
+      box-shadow: 0 20px 48px rgba(0, 0, 0, 0.48);
+    }
+
+    .slides-viewport {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+    }
+
+    /* Slide layers & Ken Burns */
+    .slide-layer {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      opacity: 0;
+      pointer-events: none;
+      will-change: transform, opacity;
+      backface-visibility: hidden;
+    }
+
+    .slide-layer.is-active {
+      opacity: 1;
+      z-index: 2;
+    }
+
+    .slide-layer.is-previous {
+      opacity: 1;
+      z-index: 1;
+    }
+
+    .slide-media {
+      width: 100%;
+      height: 100%;
+      display: block;
+      transform-origin: center center;
+    }
+
+    .slide-media.fit-cover {
+      object-fit: cover;
+    }
+
+    .slide-media.fit-contain {
+      object-fit: contain;
+    }
+
+    @keyframes kenBurnsSlow {
+      0% {
+        transform: scale(1) translate3d(0%, 0%, 0);
+      }
+      50% {
+        transform: scale(var(--kb-scale-end)) translate3d(-1.3%, -0.9%, 0);
+      }
+      100% {
+        transform: scale(calc(1 + ((var(--kb-scale-end) - 1) * 0.6))) translate3d(1%, 0.7%, 0);
+      }
+    }
+
+    .slide-layer.is-active.kb-enabled .slide-media {
+      animation: kenBurnsSlow var(--kb-duration, 9000ms) ease-in-out infinite alternate;
+    }
+
+    /* Transition classes */
+    .trans-fade .slide-layer {
+      transition: opacity var(--transition-ms) cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .trans-slide-left .slide-layer {
+      transform: translateX(100%);
+      transition: transform var(--transition-ms) cubic-bezier(0.22, 1, 0.36, 1), opacity var(--transition-ms) ease;
+    }
+    .trans-slide-left .slide-layer.is-previous {
+      transform: translateX(-35%);
+      opacity: 0.3;
+    }
+    .trans-slide-left .slide-layer.is-active {
+      transform: translateX(0);
+      opacity: 1;
+    }
+
+    .trans-slide-right .slide-layer {
+      transform: translateX(-100%);
+      transition: transform var(--transition-ms) cubic-bezier(0.22, 1, 0.36, 1), opacity var(--transition-ms) ease;
+    }
+    .trans-slide-right .slide-layer.is-previous {
+      transform: translateX(35%);
+      opacity: 0.3;
+    }
+    .trans-slide-right .slide-layer.is-active {
+      transform: translateX(0);
+      opacity: 1;
+    }
+
+    .trans-slide-up .slide-layer {
+      transform: translateY(100%);
+      transition: transform var(--transition-ms) cubic-bezier(0.22, 1, 0.36, 1), opacity var(--transition-ms) ease;
+    }
+    .trans-slide-up .slide-layer.is-previous {
+      transform: translateY(-35%);
+      opacity: 0.3;
+    }
+    .trans-slide-up .slide-layer.is-active {
+      transform: translateY(0);
+      opacity: 1;
+    }
+
+    .trans-slide-down .slide-layer {
+      transform: translateY(-100%);
+      transition: transform var(--transition-ms) cubic-bezier(0.22, 1, 0.36, 1), opacity var(--transition-ms) ease;
+    }
+    .trans-slide-down .slide-layer.is-previous {
+      transform: translateY(35%);
+      opacity: 0.3;
+    }
+    .trans-slide-down .slide-layer.is-active {
+      transform: translateY(0);
+      opacity: 1;
+    }
+
+    .trans-zoom .slide-layer {
+      transform: scale(1.16);
+      transition: transform var(--transition-ms) cubic-bezier(0.16, 1, 0.3, 1), opacity var(--transition-ms) ease;
+    }
+    .trans-zoom .slide-layer.is-previous {
+      transform: scale(0.93);
+      opacity: 0;
+    }
+    .trans-zoom .slide-layer.is-active {
+      transform: scale(1);
+      opacity: 1;
+    }
+
+    /* Optional viewer caption & progress bar (no slide numbers or counters) */
+    .viewer-caption {
+      position: absolute;
+      left: 16px;
+      right: 16px;
+      bottom: 16px;
+      z-index: 5;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+      padding: 9px 13px;
+      border-radius: 12px;
+      background: linear-gradient(90deg, rgba(7, 11, 18, 0.78), rgba(7, 11, 18, 0.42));
+      backdrop-filter: blur(8px);
+      border-left: 3px solid var(--accent);
+      transition: opacity 0.22s ease, transform 0.22s ease;
+    }
+
+    .viewer-caption.is-hidden {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+
+    .viewer-caption-title {
+      font-size: clamp(0.85rem, 1.35vw, 1.05rem);
+      font-weight: 700;
+      color: #ffffff;
+      line-height: 1.25;
+      text-shadow: 0 1px 6px rgba(0, 0, 0, 0.55);
+    }
+
+    .viewer-caption-sub {
+      font-size: clamp(0.72rem, 1vw, 0.85rem);
+      color: rgba(226, 232, 240, 0.88);
+      line-height: 1.25;
+    }
+
+    .progress-track {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 4px;
+      z-index: 6;
+      background: rgba(255, 255, 255, 0.14);
+      pointer-events: none;
+    }
+
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--accent);
+      box-shadow: 0 0 10px var(--accent);
+      transition: width 80ms linear;
+    }
+
+    .empty-stage-msg {
+      position: absolute;
+      inset: 0;
+      z-index: 4;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 20px;
+      color: #e2e8f0;
+      background: rgba(9, 13, 22, 0.55);
+      backdrop-filter: blur(6px);
+    }
+
+    .empty-stage-msg.is-visible {
+      display: flex;
+    }
+
+    /* Dock mini preview stage */
+    #dock-preview-box {
+      position: relative;
+      width: 100%;
+      height: 190px;
+      border-radius: 12px;
+      background: rgba(4, 7, 13, 0.78);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+      padding: 8px;
+    }
+
+    #dock-preview-frame {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      border-radius: min(var(--radius), 12px);
+      background: rgba(15, 23, 42, 0.5);
+      transition: width 0.2s ease, height 0.2s ease;
+    }
+
+    #dock-preview-box.preview-aspect-16-9 #dock-preview-frame {
+      width: min(100%, calc(174px * 16 / 9));
+      height: min(174px, calc((100% - 16px) * 9 / 16));
+    }
+
+    #dock-preview-box.preview-aspect-9-16 #dock-preview-frame {
+      height: 174px;
+      width: calc(174px * 9 / 16);
+      max-width: 100%;
+    }
+
+    /* Clean/Viewer mode hides HUD completely */
+    body.clean-mode #hud-toggle-btn,
+    body.clean-mode #control-hud {
+      display: none !important;
+    }
+
+    /* When launched with ?control=1 on phone/laptop, keep control dock open and clean */
+    body.remote-control-mode {
+      background-color: #060911 !important;
+    }
+
+    body.remote-control-mode #hud-toggle-btn {
+      display: none !important;
+    }
+
+    body.remote-control-mode #control-hud {
+      position: fixed;
+      inset: 10px;
+      width: auto;
+      max-width: 680px;
+      margin: 0 auto;
+      border-radius: 18px;
+      transform: none !important;
+      opacity: 1 !important;
+      pointer-events: auto !important;
+    }
+
+    body.remote-control-mode #stage-wrapper {
+      opacity: 0.22;
+      pointer-events: none;
+    }
+
+    #hud-toggle-btn {
+      position: fixed;
+      top: 14px;
+      right: 14px;
+      z-index: 50;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 8px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      color: #f8fafc;
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      backdrop-filter: blur(12px);
+      cursor: pointer;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+      transition: transform 0.15s ease, background 0.15s ease;
+    }
+
+    #hud-toggle-btn:hover {
+      background: rgba(30, 41, 59, 0.95);
+      transform: translateY(-1px);
+    }
+
+    #control-hud {
+      position: fixed;
+      top: 58px;
+      right: 14px;
+      bottom: 14px;
+      width: min(400px, calc(100vw - 28px));
+      z-index: 45;
+      display: flex;
+      flex-direction: column;
+      border-radius: 20px;
+      background: rgba(11, 16, 27, 0.94);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      backdrop-filter: blur(18px);
+      color: #f1f5f9;
+      box-shadow: 0 24px 70px rgba(0, 0, 0, 0.65);
+      overflow: hidden;
+      transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.2s ease;
+    }
+
+    #control-hud.is-collapsed {
+      transform: translateX(calc(100% + 24px));
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .hud-scroll {
+      flex: 1;
+      overflow-y: auto;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      scrollbar-width: thin;
+      scrollbar-color: rgba(148, 163, 184, 0.35) transparent;
+    }
+
+    .hud-card {
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.09);
+      border-radius: 14px;
+      padding: 12px;
+    }
+
+    .hud-label {
+      display: block;
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+      color: #94a3b8;
+      margin-bottom: 6px;
+    }
+
+    .hud-select,
+    .hud-input,
+    .hud-textarea {
+      width: 100%;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(15, 23, 42, 0.92);
+      color: #f8fafc;
+      font-size: 12px;
+      padding: 7px 10px;
+      outline: none;
+    }
+
+    .hud-select:focus,
+    .hud-input:focus,
+    .hud-textarea:focus {
+      border-color: var(--accent);
+    }
+
+    .hud-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      border-radius: 10px;
+      font-size: 12px;
+      font-weight: 600;
+      padding: 8px 11px;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(255, 255, 255, 0.07);
+      color: #f8fafc;
+      cursor: pointer;
+      transition: background 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+    }
+
+    .hud-btn:hover {
+      background: rgba(255, 255, 255, 0.14);
+      border-color: rgba(255, 255, 255, 0.25);
+    }
+
+    .hud-btn:active {
+      transform: scale(0.98);
+    }
+
+    .hud-btn-accent {
+      background: var(--accent);
+      color: #041018;
+      border-color: var(--accent);
+      font-weight: 700;
+    }
+
+    .hud-btn-accent:hover {
+      filter: brightness(1.06);
+      background: var(--accent);
+    }
+
+    .aspect-pill {
+      flex: 1;
+      padding: 7px 8px;
+      border-radius: 10px;
+      font-size: 12px;
+      font-weight: 700;
+      font-family: 'JetBrains Mono', monospace;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: rgba(15, 23, 42, 0.88);
+      color: #cbd5e1;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .aspect-pill.is-active {
+      background: var(--accent);
+      color: #041018;
+      border-color: var(--accent);
+      box-shadow: 0 0 14px var(--accent-soft);
+    }
+
+    #drop-zone {
+      border: 1.5px dashed rgba(255, 255, 255, 0.22);
+      border-radius: 12px;
+      padding: 13px 12px;
+      text-align: center;
+      background: rgba(255, 255, 255, 0.02);
+      cursor: pointer;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+
+    #drop-zone.drag-over {
+      border-color: var(--accent);
+      background: rgba(0, 229, 255, 0.1);
+    }
+
+    .slide-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 8px;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.03);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .slide-thumb {
+      width: 40px;
+      height: 28px;
+      border-radius: 6px;
+      object-fit: cover;
+      background: #0f172a;
+      flex-shrink: 0;
+    }
+
+    .mini-btn {
+      padding: 3px 6px;
+      border-radius: 6px;
+      font-size: 10px;
+      font-weight: 600;
+      background: rgba(255, 255, 255, 0.08);
+      color: #e2e8f0;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      cursor: pointer;
+    }
+
+    .mini-btn:hover:not(:disabled) {
+      background: rgba(255, 255, 255, 0.16);
+    }
+
+    .mini-btn:disabled {
+      opacity: 0.35;
+      cursor: not-allowed;
+    }
+
+    #toast-msg {
+      position: fixed;
+      left: 50%;
+      bottom: 22px;
+      z-index: 70;
+      transform: translate(-50%, 16px);
+      opacity: 0;
+      pointer-events: none;
+      padding: 9px 16px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      color: #f8fafc;
+      background: rgba(15, 23, 42, 0.95);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      box-shadow: 0 14px 36px rgba(0, 0, 0, 0.5);
+      transition: opacity 0.2s ease, transform 0.2s ease;
+    }
+
+    #toast-msg.show {
+      opacity: 1;
+      transform: translate(-50%, 0);
+    }
+  </style>
+</head>
+<body class="bg-grid-mode">
+  <!-- Main Broadcast Overlay Stage -->
+  <div id="broadcast-root">
+    <div id="stage-wrapper" class="has-margin">
+      <div id="slideshow-frame" class="frame-glass trans-fade">
+        <div id="slides-viewport" class="slides-viewport"></div>
+
+        <div id="empty-stage-message" class="empty-stage-msg">
+          <div class="max-w-sm">
+            <p class="text-sm font-semibold">No active images in slideshow</p>
+            <p class="text-xs text-slate-300 mt-1">Open controls (press <span class="font-mono">H</span>) to upload images or add URLs.</p>
+          </div>
+        </div>
+
+        <div id="viewer-caption" class="viewer-caption">
+          <div id="viewer-caption-title" class="viewer-caption-title"></div>
+          <div id="viewer-caption-sub" class="viewer-caption-sub"></div>
+        </div>
+
+        <div id="progress-track" class="progress-track">
+          <div id="progress-fill" class="progress-fill"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Top-right toggle button (hidden in clean/viewer mode) -->
+  <button id="hud-toggle-btn" type="button" title="Toggle Control Dock (H)">
+    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="12" cy="12" r="3"></circle>
+      <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l-.06-.06a1.65 1.65 0 0 0-.33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+    </svg>
+    <span>Controls</span>
+  </button>
+
+  <!-- Control Dock -->
+  <aside id="control-hud" aria-label="Slideshow Control Dock">
+    <div class="flex items-center justify-between px-4 py-3 border-b border-white/10 bg-white/[0.02] gap-2">
+      <div class="min-w-0">
+        <div class="text-[11px] font-bold tracking-wide uppercase" style="color: var(--accent);">PRISM Live Studio</div>
+        <div class="text-sm font-bold text-white truncate">Slideshow Control Dock</div>
+      </div>
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button id="btn-play-pause" type="button" class="hud-btn py-1.5 px-2.5">Pause</button>
+        <button id="btn-prev" type="button" class="hud-btn py-1.5 px-2" title="Previous">Prev</button>
+        <button id="btn-next" type="button" class="hud-btn py-1.5 px-2" title="Next">Next</button>
+        <button id="btn-collapse-hud" type="button" class="hud-btn py-1.5 px-2" title="Hide Dock (H)">Hide</button>
+      </div>
+    </div>
+
+    <div class="hud-scroll">
+      <!-- Live Stage Preview inside Dock -->
+      <div class="hud-card">
+        <div class="flex items-center justify-between mb-1.5">
+          <span class="hud-label mb-0">Live Dock Stage Preview</span>
+          <span id="dock-aspect-label" class="font-mono text-[10px] text-cyan-300">AUTO</span>
+        </div>
+        <div id="dock-preview-box">
+          <div id="dock-preview-frame" class="frame-glass trans-fade">
+            <div id="dock-slides-viewport" class="slides-viewport"></div>
+            <div id="dock-empty-msg" class="empty-stage-msg">
+              <span class="text-[11px] text-slate-300">No active images</span>
+            </div>
+            <div id="dock-caption" class="viewer-caption">
+              <div id="dock-caption-title" class="viewer-caption-title"></div>
+              <div id="dock-caption-sub" class="viewer-caption-sub"></div>
+            </div>
+            <div id="dock-progress-track" class="progress-track">
+              <div id="dock-progress-fill" class="progress-fill"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Direct URL / Hash / Storage Sync & PRISM Browser Source -->
+      <div class="hud-card">
+        <div class="flex items-center justify-between gap-2 mb-1.5">
+          <span class="hud-label mb-0">Sync Room &amp; PRISM Web Widget</span>
+          <div class="flex items-center gap-1.5">
+            <span id="room-status-badge" class="font-mono text-[10px] px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-200">Local</span>
+            <span id="deck-source-badge" class="font-mono text-[10px] px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-200">Demo Deck</span>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-1.5 mb-2">
+          <input id="input-room-code" type="text" maxlength="32" placeholder="ROOM-XXXX" class="hud-input font-mono text-xs uppercase flex-1" aria-label="Sync Room Code" />
+          <button id="btn-join-room" type="button" class="hud-btn py-1.5 px-2.5">Join</button>
+          <button id="btn-new-room" type="button" class="hud-btn py-1.5 px-2.5">Generate New Room</button>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 mb-2">
+          <button id="btn-copy-widget-url" type="button" class="hud-btn hud-btn-accent">Copy PRISM Widget URL (with Room)</button>
+          <button id="btn-copy-control-url" type="button" class="hud-btn">Copy Phone/Laptop Control URL (with Room)</button>
+        </div>
+
+        <div class="grid grid-cols-2 gap-1.5 mb-2">
+          <button id="btn-force-sync" type="button" class="hud-btn">Push Live Now</button>
+          <button id="btn-copy-overlay-url" type="button" class="hud-btn">Copy Embedded #state URL</button>
+        </div>
+
+        <div class="grid grid-cols-2 gap-1.5 mb-2">
+          <button id="btn-export-json" type="button" class="hud-btn">Export JSON</button>
+          <button id="btn-import-json" type="button" class="hud-btn">Import JSON</button>
+        </div>
+        <input id="json-file-input" type="file" accept=".json,application/json" class="hidden" />
+
+        <div class="mt-2">
+          <div class="flex items-center justify-between mb-1">
+            <label for="hash-url-box" class="hud-label mb-0">Direct State URL / JSON Payload</label>
+            <button id="btn-apply-hash-box" type="button" class="mini-btn">Load Pasted</button>
+          </div>
+          <textarea id="hash-url-box" rows="2" placeholder="Paste ?room=ROOM-XXXX URL, #state=... URL, or JSON payload..." class="hud-textarea font-mono text-[10px]"></textarea>
+        </div>
+
+        <div id="sync-status-line" class="text-[10px] text-slate-300 mt-2 leading-snug">Ready</div>
+        <div id="file-protocol-warn" class="text-[10px] text-amber-300 mt-1 hidden leading-snug"></div>
+      </div>
+
+      <!-- Unlimited Image Upload & Bulk URLs -->
+      <div class="hud-card">
+        <span class="hud-label">Add Images (Unlimited)</span>
+        <div id="drop-zone" class="mb-2.5">
+          <input id="file-picker" type="file" accept="image/*" multiple class="hidden" />
+          <div class="text-xs font-semibold text-white">Drop images here or click to select</div>
+          <div class="text-[11px] text-slate-400 mt-0.5">Replaces demo deck automatically · No image limit</div>
+        </div>
+
+        <label for="bulk-url-input" class="hud-label">Bulk Image URLs (One per line, optional | Title | Subtitle)</label>
+        <textarea id="bulk-url-input" rows="3" placeholder="https://example.com/photo1.jpg | Title One | Subtitle One&#10;https://example.com/photo2.png" class="hud-textarea mb-2"></textarea>
+
+        <div class="flex gap-1.5 mb-2">
+          <button id="btn-add-urls" type="button" class="hud-btn hud-btn-accent flex-1">Add URLs</button>
+          <button id="btn-restore-demo" type="button" class="hud-btn">Demo</button>
+          <button id="btn-clear-all" type="button" class="hud-btn text-rose-300">Clear</button>
+        </div>
+
+        <div class="flex items-center justify-between pt-2 border-t border-white/10">
+          <span class="text-[11px] text-slate-300">Playback Order</span>
+          <label class="inline-flex items-center gap-1.5 text-xs text-slate-200 cursor-pointer">
+            <input id="toggle-shuffle" type="checkbox" class="rounded accent-cyan-400" />
+            <span>Shuffle</span>
+          </label>
+        </div>
+      </div>
+
+      <!-- Slide Queue Manager -->
+      <div class="hud-card">
+        <div class="flex items-center justify-between mb-1.5">
+          <span class="hud-label mb-0">Slide Queue</span>
+          <span class="text-[10px] text-slate-400">No counters shown to viewers</span>
+        </div>
+        <div id="slide-queue-list" class="flex flex-col gap-1.5 max-h-48 overflow-y-auto pr-0.5"></div>
+      </div>
+
+      <!-- Aspect Ratio, Backdrop, Transitions & Framing -->
+      <div class="hud-card">
+        <span class="hud-label">Aspect Ratio</span>
+        <div id="aspect-pill-group" class="flex gap-1.5 mb-3">
+          <button type="button" id="aspect-btn-auto" class="aspect-pill is-active" data-aspect="auto">Auto / Fill</button>
+          <button type="button" id="aspect-btn-16-9" class="aspect-pill" data-aspect="16:9">16:9</button>
+          <button type="button" id="aspect-btn-9-16" class="aspect-pill" data-aspect="9:16">9:16</button>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2 mb-2.5">
+          <div>
+            <label for="select-aspect" class="hud-label">Aspect Selector</label>
+            <select id="select-aspect" class="hud-select">
+              <option value="auto">Auto / Fill</option>
+              <option value="16:9">16:9 Landscape</option>
+              <option value="9:16">9:16 Vertical</option>
+            </select>
+          </div>
+          <div>
+            <label for="select-backdrop" class="hud-label">Backdrop Mode</label>
+            <select id="select-backdrop" class="hud-select">
+              <option value="bg-grid-mode">Studio Grid</option>
+              <option value="bg-transparent-mode">Transparent (Alpha)</option>
+              <option value="bg-chroma-mode">Chroma Green</option>
+              <option value="bg-dark-mode">Dark Studio</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2 mb-2.5">
+          <div>
+            <label for="select-transition" class="hud-label">Transition</label>
+            <select id="select-transition" class="hud-select">
+              <option value="trans-fade">Crossfade</option>
+              <option value="trans-slide-left">Slide Left</option>
+              <option value="trans-slide-right">Slide Right</option>
+              <option value="trans-slide-up">Slide Up</option>
+              <option value="trans-slide-down">Slide Down</option>
+              <option value="trans-zoom">Zoom</option>
+            </select>
+          </div>
+          <div>
+            <label for="select-frame" class="hud-label">Frame Style</label>
+            <select id="select-frame" class="hud-select">
+              <option value="frame-glass">Glass Card</option>
+              <option value="frame-borderless">Clean / Borderless</option>
+              <option value="frame-neon">Neon Accent</option>
+              <option value="frame-lower-third">Lower-Third</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2 mb-2.5">
+          <div>
+            <label for="select-fit" class="hud-label">Image Fit</label>
+            <select id="select-fit" class="hud-select">
+              <option value="cover">Cover (Fill)</option>
+              <option value="contain">Contain (Fit)</option>
+            </select>
+          </div>
+          <div>
+            <label for="input-accent" class="hud-label">Accent Color</label>
+            <div class="flex items-center gap-2">
+              <input id="input-accent" type="color" value="#00e5ff" class="w-9 h-8 rounded cursor-pointer bg-transparent border border-white/15" />
+              <span id="accent-hex" class="font-mono text-xs text-slate-300">#00e5ff</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2 mb-2.5">
+          <div>
+            <label for="range-duration" class="hud-label">Hold Time: <span id="duration-val">6.0s</span></label>
+            <input id="range-duration" type="range" min="2" max="45" step="0.5" value="6" class="w-full accent-cyan-400" />
+          </div>
+          <div>
+            <label for="range-speed" class="hud-label">Transition: <span id="speed-val">0.85s</span></label>
+            <input id="range-speed" type="range" min="0.25" max="3" step="0.05" value="0.85" class="w-full accent-cyan-400" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2 mb-2.5">
+          <div>
+            <label for="range-radius" class="hud-label">Corner Radius: <span id="radius-val">18px</span></label>
+            <input id="range-radius" type="range" min="0" max="48" step="2" value="18" class="w-full accent-cyan-400" />
+          </div>
+          <div>
+            <label for="range-kb" class="hud-label">Ken Burns: <span id="kb-val">8%</span></label>
+            <input id="range-kb" type="range" min="2" max="20" step="1" value="8" class="w-full accent-cyan-400" />
+          </div>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2">
+          <label class="inline-flex items-center gap-1.5 text-xs text-slate-200 cursor-pointer">
+            <input id="toggle-kb" type="checkbox" checked class="rounded accent-cyan-400" />
+            <span>Ken Burns Motion</span>
+          </label>
+          <label class="inline-flex items-center gap-1.5 text-xs text-slate-200 cursor-pointer">
+            <input id="toggle-margin" type="checkbox" checked class="rounded accent-cyan-400" />
+            <span>Safe Margin</span>
+          </label>
+          <label class="inline-flex items-center gap-1.5 text-xs text-slate-200 cursor-pointer">
+            <input id="toggle-caption" type="checkbox" checked class="rounded accent-cyan-400" />
+            <span>Show Captions</span>
+          </label>
+          <label class="inline-flex items-center gap-1.5 text-xs text-slate-200 cursor-pointer">
+            <input id="toggle-progress" type="checkbox" checked class="rounded accent-cyan-400" />
+            <span>Progress Bar</span>
+          </label>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <div id="toast-msg" role="status" aria-live="polite"></div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      const STORAGE_PREFIX = 'prism_slideshow_room_v6_';
+      const CHANNEL_PREFIX = 'prism_slideshow_ch_v6_';
+      const DB_NAME = 'PrismSlideshowDB_v6';
+      const DB_STORE = 'slides_v6';
+      const RELAY_BASE = 'https://ntfy.sh';
+
+      const DEFAULT_STATE = {
+        roomCode: '',
+        seq: 0,
+        aspectRatio: 'auto',
+        backdrop: 'bg-grid-mode',
+        transitionType: 'trans-fade',
+        frameStyle: 'frame-glass',
+        objectFit: 'cover',
+        accentColor: '#00e5ff',
+        cornerRadius: 18,
+        duration: 6.0,
+        transitionSpeed: 0.85,
+        kenBurns: true,
+        kbIntensity: 8,
+        stageMargin: true,
+        showCaption: true,
+        showProgress: true,
+        shuffle: false,
+        usingCustomSlides: false,
+        updatedAt: 0
+      };
+
+      function generateRoomCode() {
+        const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+        let code = '';
+        for (let i = 0; i < 4; i++) {
+          code += chars.charAt(Math.floor(Math.random() * chars.length));
+        }
+        return 'ROOM-' + code;
+      }
+
+      function sanitizeRoomCode(raw) {
+        if (!raw) return '';
+        return String(raw).trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 32);
+      }
+
+      function getStorageKey(room) {
+        return STORAGE_PREFIX + (room || 'DEFAULT');
+      }
+
+      function getChannelName(room) {
+        return CHANNEL_PREFIX + (room || 'DEFAULT');
+      }
+
+      function getRelayTopic(room) {
+        const clean = (room || 'DEFAULT').toLowerCase().replace(/[^a-z0-9_-]/g, '');
+        return 'prism-ss-v6-' + clean;
+      }
+
+      function buildDemoSvg(bgA, bgB, accent, title, subtitle) {
+        const safeTitle = String(title).replace(/[<>&"]/g, '');
+        const safeSub = String(subtitle).replace(/[<>&"]/g, '');
+        const svg =
+          `<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="720" viewBox="0 0 1280 720">` +
+          `<defs><linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">` +
+          `<stop offset="0%" stop-color="${bgA}"/><stop offset="100%" stop-color="${bgB}"/>` +
+          `</linearGradient></defs>` +
+          `<rect width="1280" height="720" fill="url(#bg)"/>` +
+          `<circle cx="1040" cy="180" r="220" fill="${accent}" fill-opacity="0.16"/>` +
+          `<circle cx="240" cy="560" r="240" fill="${accent}" fill-opacity="0.11"/>` +
+          `<rect x="76" y="76" width="1128" height="568" rx="28" fill="none" stroke="${accent}" stroke-opacity="0.32" stroke-width="2"/>` +
+          `<text x="116" y="340" fill="#ffffff" font-family="Inter,Arial,sans-serif" font-size="52" font-weight="800">${safeTitle}</text>` +
+          `<text x="116" y="395" fill="#cbd5e1" font-family="Inter,Arial,sans-serif" font-size="24">${safeSub}</text>` +
+          `</svg>`;
+        return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+      }
+
+      const DEMO_SLIDES = [
+        {
+          id: 'demo-1',
+          src: buildDemoSvg('#0b1324', '#1e1b4b', '#00e5ff', 'PRISM Live Studio Stage', 'Infinite Slideshow Overlay'),
+          title: 'Live Broadcast Stage',
+          subtitle: 'Automatically replaced when custom images are added',
+          enabled: true
+        },
+        {
+          id: 'demo-2',
+          src: buildDemoSvg('#081520', '#0f2942', '#38bdf8', '16:9 & 9:16 Aspect Framing', 'Instant Switch in Main & Dock Stage'),
+          title: 'Flexible Aspect Framing',
+          subtitle: 'Auto / Fill, 16:9 Landscape, and 9:16 Vertical',
+          enabled: true
+        },
+        {
+          id: 'demo-3',
+          src: buildDemoSvg('#140d24', '#2e1546', '#e879f9', 'Transparent Overlay Ready', 'Clean Alpha Background for Browser Source'),
+          title: 'Browser Source Mode',
+          subtitle: 'Use ?clean=1 or ?hud=0 for viewer-ready output',
+          enabled: true
+        }
+      ];
+
+      let state = Object.assign({}, DEFAULT_STATE);
+      let slides = [];
+      let currentIndex = 0;
+      let isPlaying = true;
+      let isCleanMode = false;
+      let isRemoteControlMode = false;
+      let elapsedMs = 0;
+      let lastFrameTime = performance.now();
+      let toastTimer = null;
+      let broadcastChannel = null;
+      let applyingExternal = false;
+      let relayEventSource = null;
+      let relayPollTimer = null;
+      let relayReconnectTimer = null;
+      let relayConnected = false;
+      let lastRelayMsgTime = Math.floor(Date.now() / 1000) - 30;
+      let currentBoundStorageKey = '';
+
+      // DOM elements
+      const stageWrapper = document.getElementById('stage-wrapper');
+      const slideshowFrame = document.getElementById('slideshow-frame');
+      const slidesViewport = document.getElementById('slides-viewport');
+      const emptyStageMsg = document.getElementById('empty-stage-message');
+      const captionBox = document.getElementById('viewer-caption');
+      const captionTitle = document.getElementById('viewer-caption-title');
+      const captionSub = document.getElementById('viewer-caption-sub');
+      const progressTrack = document.getElementById('progress-track');
+      const progressFill = document.getElementById('progress-fill');
+
+      const dockPreviewBox = document.getElementById('dock-preview-box');
+      const dockPreviewFrame = document.getElementById('dock-preview-frame');
+      const dockSlidesViewport = document.getElementById('dock-slides-viewport');
+      const dockEmptyMsg = document.getElementById('dock-empty-msg');
+      const dockCaption = document.getElementById('dock-caption');
+      const dockCaptionTitle = document.getElementById('dock-caption-title');
+      const dockCaptionSub = document.getElementById('dock-caption-sub');
+      const dockProgressTrack = document.getElementById('dock-progress-track');
+      const dockProgressFill = document.getElementById('dock-progress-fill');
+      const dockAspectLabel = document.getElementById('dock-aspect-label');
+
+      const hudToggleBtn = document.getElementById('hud-toggle-btn');
+      const controlHud = document.getElementById('control-hud');
+      const toastEl = document.getElementById('toast-msg');
+
+      function showToast(message) {
+        toastEl.textContent = message;
+        toastEl.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          toastEl.classList.remove('show');
+        }, 2400);
+      }
+
+      function normalizeAspect(raw) {
+        if (!raw) return null;
+        const val = String(raw).trim().toLowerCase().replace('_', '-').replace(':', '-');
+        if (val === '9-16' || val === 'vertical' || val === 'portrait') return '9:16';
+        if (val === '16-9' || val === 'horizontal' || val === 'landscape') return '16:9';
+        if (val === 'auto' || val === 'fill' || val === 'full') return 'auto';
+        return null;
+      }
+
+      function getActiveSlides() {
+        return slides.filter((item) => item && item.enabled !== false && typeof item.src === 'string' && item.src.length > 0);
+      }
+
+      function setCleanMode(clean) {
+        isCleanMode = Boolean(clean);
+        if (isCleanMode && !isRemoteControlMode) {
+          document.body.classList.add('clean-mode');
+          document.body.classList.remove('bg-grid-mode', 'bg-chroma-mode', 'bg-dark-mode');
+          document.body.classList.add('bg-transparent-mode');
+          state.backdrop = 'bg-transparent-mode';
+        } else {
+          document.body.classList.remove('clean-mode');
+          if (!isRemoteControlMode) {
+            controlHud.classList.remove('is-collapsed');
+          }
+        }
+      }
+
+      function parseInitialUrlParams() {
+        const searchParams = new URLSearchParams(window.location.search);
+        const rawHash = (window.location.hash || '').replace(/^#/, '');
+        const hashParams = new URLSearchParams(rawHash);
+
+        const cleanFlag = searchParams.get('clean') || hashParams.get('clean');
+        const hudFlag = searchParams.get('hud') || hashParams.get('hud');
+        const controlFlag = searchParams.get('control') || searchParams.get('mode') || hashParams.get('control');
+        const roomParam = sanitizeRoomCode(searchParams.get('room') || searchParams.get('sync') || hashParams.get('room'));
+
+        if (roomParam) {
+          state.roomCode = roomParam;
+        }
+
+        if (controlFlag === '1' || controlFlag === 'true' || controlFlag === 'control') {
+          isRemoteControlMode = true;
+          isCleanMode = false;
+          document.body.classList.add('remote-control-mode');
+          controlHud.classList.remove('is-collapsed');
+        } else if (cleanFlag === '1' || cleanFlag === 'true' || hudFlag === '0' || hudFlag === 'false') {
+          isCleanMode = true;
+          state.backdrop = 'bg-transparent-mode';
+        } else if (!searchParams.has('clean') && !searchParams.has('hud') && !searchParams.has('control') && state.roomCode) {
+          // Default to clean transparent overlay mode when opened as a roomed PRISM Web Widget
+          isCleanMode = true;
+          state.backdrop = 'bg-transparent-mode';
+        }
+
+        const aspectParam = normalizeAspect(searchParams.get('aspect') || hashParams.get('aspect'));
+        if (aspectParam) {
+          state.aspectRatio = aspectParam;
+        }
+
+        const b64State = hashParams.get('state');
+        if (b64State) {
+          try {
+            const decoded = JSON.parse(decodeURIComponent(escape(atob(b64State))));
+            if (decoded && typeof decoded === 'object') {
+              if (decoded.state && typeof decoded.state === 'object') {
+                const preservedRoom = state.roomCode;
+                Object.assign(state, decoded.state);
+                if (preservedRoom) {
+                  state.roomCode = preservedRoom;
+                }
+              }
+              if (Array.isArray(decoded.slides)) {
+                const validSlides = decoded.slides.filter((s) => s && typeof s.src === 'string' && s.src.length > 0);
+                if (validSlides.length > 0) {
+                  slides = validSlides;
+                  state.usingCustomSlides = true;
+                }
+              }
+            }
+          } catch (err) {
+            // Ignore malformed hash payload
+          }
+        }
+      }
+
+      function openSlidesDB() {
+        return new Promise((resolve, reject) => {
+          if (!('indexedDB' in window)) {
+            resolve(null);
+            return;
+          }
+          try {
+            const req = indexedDB.open(DB_NAME, 1);
+            req.onupgradeneeded = (ev) => {
+              const db = ev.target.result;
+              if (!db.objectStoreNames.contains(DB_STORE)) {
+                db.createObjectStore(DB_STORE, { keyPath: 'id' });
+              }
+            };
+            req.onsuccess = (ev) => resolve(ev.target.result);
+            req.onerror = (ev) => reject(ev.target.error || new Error('IndexedDB open error'));
+          } catch (err) {
+            reject(err);
+          }
+        });
+      }
+
+      async function loadSlidesFromDB() {
+        try {
+          const db = await openSlidesDB();
+          if (!db) return [];
+          return await new Promise((resolve) => {
+            const tx = db.transaction(DB_STORE, 'readonly');
+            const store = tx.objectStore(DB_STORE);
+            const req = store.getAll();
+            req.onsuccess = () => {
+              const rows = Array.isArray(req.result) ? req.result : [];
+              rows.sort((a, b) => (a.order || 0) - (b.order || 0));
+              resolve(rows.map((r) => ({
+                id: r.id,
+                src: r.src,
+                title: r.title || '',
+                subtitle: r.subtitle || '',
+                enabled: r.enabled !== false
+              })));
+            };
+            req.onerror = () => resolve([]);
+          });
+        } catch (err) {
+          return [];
+        }
+      }
+
+      async function persistSlidesToDB() {
+        try {
+          const db = await openSlidesDB();
+          if (!db) return;
+          const batchSize = 250;
+          for (let start = 0; start <= slides.length; start += batchSize) {
+            if (start === slides.length && slides.length > 0) break;
+            await new Promise((resolve, reject) => {
+              const tx = db.transaction(DB_STORE, 'readwrite');
+              const store = tx.objectStore(DB_STORE);
+              if (start === 0) {
+                store.clear();
+              }
+              const end = Math.min(slides.length, start + batchSize);
+              for (let i = start; i < end; i++) {
+                const item = slides[i];
+                store.put({
+                  id: item.id || ('slide-' + i + '-' + Math.random().toString(36).slice(2, 7)),
+                  src: item.src,
+                  title: item.title || '',
+                  subtitle: item.subtitle || '',
+                  enabled: item.enabled !== false,
+                  order: i
+                });
+              }
+              tx.oncomplete = () => resolve();
+              tx.onerror = () => reject(tx.error);
+            });
+            if (slides.length === 0) break;
+          }
+        } catch (err) {
+          // Fallback to localStorage/URL sync if IndexedDB quota or restrictions apply
+        }
+      }
+
+      function buildRoomUrl(modeType, roomCode) {
+        const targetRoom = sanitizeRoomCode(roomCode || state.roomCode || generateRoomCode());
+        const url = new URL(window.location.href);
+        url.hash = '';
+        url.searchParams.delete('clean');
+        url.searchParams.delete('hud');
+        url.searchParams.delete('control');
+        url.searchParams.delete('mode');
+        url.searchParams.delete('snap');
+        url.searchParams.set('room', targetRoom);
+        url.searchParams.set('aspect', state.aspectRatio);
+
+        if (modeType === 'control') {
+          url.searchParams.set('control', '1');
+        } else {
+          url.searchParams.set('clean', '1');
+          const snap = buildCompactRoomSnapshot();
+          if (snap) {
+            url.searchParams.set('snap', snap);
+          }
+        }
+        return url.toString();
+      }
+
+      function buildCompactRoomSnapshot() {
+        try {
+          const lightSlides = slides
+            .filter((s) => s && typeof s.src === 'string' && !s.src.startsWith('data:'))
+            .slice(0, 30)
+            .map((s) => ({
+              id: s.id,
+              src: s.src,
+              title: (s.title || '').slice(0, 80),
+              subtitle: (s.subtitle || '').slice(0, 120),
+              enabled: s.enabled !== false
+            }));
+
+          const compactBundle = {
+            roomCode: state.roomCode,
+            seq: state.seq,
+            state: {
+              roomCode: state.roomCode,
+              seq: state.seq,
+              aspectRatio: state.aspectRatio,
+              backdrop: state.backdrop,
+              transitionType: state.transitionType,
+              frameStyle: state.frameStyle,
+              objectFit: state.objectFit,
+              accentColor: state.accentColor,
+              cornerRadius: state.cornerRadius,
+              duration: state.duration,
+              transitionSpeed: state.transitionSpeed,
+              kenBurns: state.kenBurns,
+              kbIntensity: state.kbIntensity,
+              stageMargin: state.stageMargin,
+              showCaption: state.showCaption,
+              showProgress: state.showProgress,
+              shuffle: state.shuffle,
+              usingCustomSlides: state.usingCustomSlides,
+              updatedAt: state.updatedAt
+            },
+            slides: lightSlides,
+            currentIndex: currentIndex
+          };
+          const b64 = btoa(unescape(encodeURIComponent(JSON.stringify(compactBundle))));
+          return b64.length <= 14000 ? b64 : '';
+        } catch (err) {
+          return '';
+        }
+      }
+
+      function parseRoomSnapshotParam() {
+        const searchParams = new URLSearchParams(window.location.search);
+        const snapParam = searchParams.get('snap');
+        if (!snapParam) return null;
+        try {
+          const decoded = JSON.parse(decodeURIComponent(escape(atob(snapParam))));
+          if (decoded && typeof decoded === 'object') {
+            return decoded;
+          }
+        } catch (err) {}
+        return null;
+      }
+
+      function buildShareableHashUrl(includeSlides) {
+        const payload = {
+          state: state,
+          slides: includeSlides ? slides : slides.filter((s) => !String(s.id || '').startsWith('demo-'))
+        };
+        const jsonStr = JSON.stringify(payload);
+        const url = new URL(window.location.href);
+        url.searchParams.set('clean', '1');
+        url.searchParams.set('aspect', state.aspectRatio);
+        if (state.roomCode) {
+          url.searchParams.set('room', state.roomCode);
+        }
+        try {
+          const b64 = btoa(unescape(encodeURIComponent(jsonStr)));
+          if (b64.length < 1800000) {
+            url.hash = 'clean=1&aspect=' + encodeURIComponent(state.aspectRatio) + '&state=' + b64;
+          } else {
+            url.hash = 'clean=1&aspect=' + encodeURIComponent(state.aspectRatio);
+          }
+        } catch (e) {
+          url.hash = 'clean=1&aspect=' + encodeURIComponent(state.aspectRatio);
+        }
+        return url.toString();
+      }
+
+      function buildRelayPayload(reason) {
+        // Keep relay payload compact enough for public pub-sub relay while preserving URLs & compact images
+        const compactSlides = slides.map((s) => {
+          let src = s.src || '';
+          if (src.startsWith('data:') && src.length > 260000) {
+            src = '';
+          }
+          return {
+            id: s.id,
+            src: src,
+            title: s.title || '',
+            subtitle: s.subtitle || '',
+            enabled: s.enabled !== false
+          };
+        }).filter((s) => s.src.length > 0);
+
+        return {
+          roomCode: state.roomCode,
+          seq: state.seq,
+          state: state,
+          slides: compactSlides,
+          currentIndex: currentIndex,
+          reason: reason || 'update'
+        };
+      }
+
+      async function publishToRelay(bundle) {
+        if (!state.roomCode || applyingExternal) return;
+        const topic = getRelayTopic(state.roomCode);
+        const encoded = JSON.stringify(bundle);
+        if (encoded.length > 900000) return;
+
+        try {
+          await fetch(`${RELAY_BASE}/${encodeURIComponent(topic)}`, {
+            method: 'POST',
+            body: encoded,
+            headers: {
+              'Content-Type': 'text/plain;charset=UTF-8'
+            }
+          });
+        } catch (err) {
+          // Relay fallback polling/reconnect handles transient network errors
+        }
+      }
+
+      function setupRoomChannelAndRelay() {
+        if (broadcastChannel) {
+          try { broadcastChannel.close(); } catch (e) {}
+          broadcastChannel = null;
+        }
+        if (relayEventSource) {
+          try { relayEventSource.close(); } catch (e) {}
+          relayEventSource = null;
+        }
+        clearInterval(relayPollTimer);
+        clearTimeout(relayReconnectTimer);
+        relayConnected = false;
+
+        if (!state.roomCode) {
+          updateStatusIndicators();
+          return;
+        }
+
+        if ('BroadcastChannel' in window) {
+          try {
+            broadcastChannel = new BroadcastChannel(getChannelName(state.roomCode));
+            broadcastChannel.onmessage = (ev) => {
+              if (ev && ev.data && ev.data.roomCode === state.roomCode) {
+                applyExternalBundle(ev.data);
+              }
+            };
+          } catch (e) {}
+        }
+
+        const topic = getRelayTopic(state.roomCode);
+        const handleIncomingRelayText = (rawText) => {
+          if (!rawText) return;
+          try {
+            const outer = JSON.parse(rawText);
+            const msgStr = typeof outer.message === 'string' ? outer.message : rawText;
+            const parsed = JSON.parse(msgStr);
+            if (parsed && parsed.roomCode === state.roomCode) {
+              const incomingSeq = Number(parsed.seq || 0);
+              const incomingTime = Number((parsed.state && parsed.state.updatedAt) || 0);
+              if (incomingSeq > Number(state.seq || 0) || (incomingSeq === Number(state.seq || 0) && incomingTime > Number(state.updatedAt || 0))) {
+                applyExternalBundle(parsed);
+              }
+            }
+          } catch (e) {}
+        };
+
+        const pollRelay = async () => {
+          try {
+            const res = await fetch(`${RELAY_BASE}/${encodeURIComponent(topic)}/json?since=${Math.max(1, lastRelayMsgTime - 15)}`, {
+              cache: 'no-store'
+            });
+            if (!res.ok) return;
+            relayConnected = true;
+            updateStatusIndicators();
+            const text = await res.text();
+            const lines = text.split(/\r?\n/).filter(Boolean);
+            for (const line of lines) {
+              try {
+                const evt = JSON.parse(line);
+                if (evt && evt.time && evt.time > lastRelayMsgTime) {
+                  lastRelayMsgTime = evt.time;
+                }
+                if (evt && evt.event === 'message' && typeof evt.message === 'string') {
+                  handleIncomingRelayText(evt.message);
+                }
+              } catch (e) {}
+            }
+          } catch (err) {
+            relayConnected = false;
+            updateStatusIndicators();
+          }
+        };
+
+        try {
+          if ('EventSource' in window) {
+            relayEventSource = new EventSource(`${RELAY_BASE}/${encodeURIComponent(topic)}/sse?since=all`);
+            relayEventSource.onopen = () => {
+              relayConnected = true;
+              updateStatusIndicators();
+            };
+            relayEventSource.onmessage = (evt) => {
+              relayConnected = true;
+              if (evt && evt.data) {
+                handleIncomingRelayText(evt.data);
+              }
+            };
+            relayEventSource.onerror = () => {
+              relayConnected = false;
+              updateStatusIndicators();
+              relayReconnectTimer = setTimeout(setupRoomChannelAndRelay, 5000);
+            };
+          }
+        } catch (e) {}
+
+        pollRelay();
+        relayPollTimer = setInterval(pollRelay, 2200);
+        updateStatusIndicators();
+      }
+
+      function persistStateAndSync(reason) {
+        state.updatedAt = Date.now();
+        if (!applyingExternal) {
+          state.seq = Number(state.seq || 0) + 1;
+        }
+        currentBoundStorageKey = getStorageKey(state.roomCode);
+
+        const bundle = {
+          roomCode: state.roomCode,
+          seq: state.seq,
+          state: state,
+          slides: slides,
+          currentIndex: currentIndex,
+          reason: reason || 'update'
+        };
+
+        try {
+          localStorage.setItem(currentBoundStorageKey, JSON.stringify(bundle));
+        } catch (err) {
+          try {
+            localStorage.setItem(currentBoundStorageKey, JSON.stringify({
+              roomCode: state.roomCode,
+              seq: state.seq,
+              state: state,
+              slides: slides.map((s) => ({
+                id: s.id,
+                src: s.src.startsWith('data:') ? '' : s.src,
+                title: s.title || '',
+                subtitle: s.subtitle || '',
+                enabled: s.enabled !== false
+              })),
+              currentIndex: currentIndex,
+              reason: reason || 'update'
+            }));
+          } catch (e) {}
+        }
+
+        if (!applyingExternal) {
+          if (broadcastChannel) {
+            try {
+              broadcastChannel.postMessage(bundle);
+            } catch (err) {}
+          }
+          if (state.roomCode) {
+            publishToRelay(buildRelayPayload(reason));
+          }
+        }
+
+        const hashBox = document.getElementById('hash-url-box');
+        if (hashBox && document.activeElement !== hashBox) {
+          hashBox.value = state.roomCode ? buildRoomUrl('widget', state.roomCode) : buildShareableHashUrl(true);
+        }
+
+        updateStatusIndicators();
+      }
+
+      async function applyExternalBundle(bundle) {
+        if (!bundle || typeof bundle !== 'object') return;
+        if (bundle.roomCode && state.roomCode && bundle.roomCode !== state.roomCode) return;
+
+        applyingExternal = true;
+        try {
+          if (bundle.state && typeof bundle.state === 'object') {
+            const prevRoom = state.roomCode;
+            Object.assign(state, bundle.state);
+            if (!state.roomCode && prevRoom) {
+              state.roomCode = prevRoom;
+            }
+          }
+          if (typeof bundle.seq === 'number') {
+            state.seq = Math.max(Number(state.seq || 0), bundle.seq);
+          }
+          if (Array.isArray(bundle.slides)) {
+            const validIncoming = bundle.slides.filter((s) => s && typeof s.src === 'string' && s.src.length > 0);
+            // Keep large local data URLs already stored locally if incoming compact relay omitted oversize data URL
+            const existingById = new Map(slides.map((s) => [s.id, s]));
+            const merged = validIncoming.map((item) => {
+              const existing = existingById.get(item.id);
+              if (!item.src && existing && existing.src) {
+                return Object.assign({}, item, { src: existing.src });
+              }
+              return item;
+            }).filter((s) => s && typeof s.src === 'string' && s.src.length > 0);
+
+            if (merged.length > 0 || state.usingCustomSlides) {
+              slides = merged;
+              await persistSlidesToDB();
+            }
+          }
+          if (typeof bundle.currentIndex === 'number' && bundle.currentIndex >= 0) {
+            currentIndex = bundle.currentIndex;
+          }
+          syncControlsFromState();
+          applyVisuals();
+          renderSlideQueue();
+          renderSlides(true);
+        } finally {
+          applyingExternal = false;
+        }
+      }
+
+      function updateStatusIndicators() {
+        const badge = document.getElementById('deck-source-badge');
+        const roomBadge = document.getElementById('room-status-badge');
+        const statusLine = document.getElementById('sync-status-line');
+        const warnLine = document.getElementById('file-protocol-warn');
+
+        const hasCustom = Boolean(state.usingCustomSlides) && slides.some((s) => !String(s.id || '').startsWith('demo-'));
+        if (badge) {
+          if (hasCustom) {
+            badge.textContent = 'Custom Slides';
+            badge.className = 'font-mono text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-200';
+          } else {
+            badge.textContent = 'Demo Deck';
+            badge.className = 'font-mono text-[10px] px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-200';
+          }
+        }
+
+        if (roomBadge) {
+          if (!state.roomCode) {
+            roomBadge.textContent = 'No Room';
+            roomBadge.className = 'font-mono text-[10px] px-2 py-0.5 rounded-full bg-slate-500/20 text-slate-300';
+          } else if (relayConnected) {
+            roomBadge.textContent = state.roomCode + ' · Live';
+            roomBadge.className = 'font-mono text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-200';
+          } else {
+            roomBadge.textContent = state.roomCode + ' · Syncing';
+            roomBadge.className = 'font-mono text-[10px] px-2 py-0.5 rounded-full bg-cyan-500/20 text-cyan-200';
+          }
+        }
+
+        if (statusLine) {
+          const timeStr = state.updatedAt ? new Date(state.updatedAt).toLocaleTimeString() : 'just now';
+          const modeLabel = isRemoteControlMode ? 'Phone/Laptop Remote' : (isCleanMode ? 'PRISM Widget' : 'Studio Dock');
+          const roomLabel = state.roomCode ? ('Room ' + state.roomCode) : 'Local Only';
+          statusLine.textContent = modeLabel + ' · ' + roomLabel + ' · Seq #' + (state.seq || 0) + ' · ' + state.aspectRatio.toUpperCase() + ' (' + timeStr + ')';
+        }
+
+        if (warnLine) {
+          if (window.location.protocol === 'file:') {
+            warnLine.textContent = 'Tip: Host over HTTP/HTTPS so PRISM Live Studio and phone/laptop browsers can share ?room=... seamlessly, or use Copy Embedded #state URL / JSON.';
+            warnLine.classList.remove('hidden');
+          } else {
+            warnLine.textContent = '';
+            warnLine.classList.add('hidden');
+          }
+        }
+      }
+
+      function applyVisuals() {
+        // Backdrop
+        document.body.classList.remove('bg-grid-mode', 'bg-transparent-mode', 'bg-chroma-mode', 'bg-dark-mode');
+        if (isCleanMode) {
+          document.body.classList.add('bg-transparent-mode', 'clean-mode');
+        } else {
+          document.body.classList.add(state.backdrop || 'bg-grid-mode');
+        }
+
+        // Stage margin & aspect ratio class
+        stageWrapper.classList.toggle('has-margin', Boolean(state.stageMargin));
+        stageWrapper.classList.remove('aspect-16-9', 'aspect-9-16');
+        dockPreviewBox.classList.remove('preview-aspect-16-9', 'preview-aspect-9-16');
+
+        if (state.aspectRatio === '16:9') {
+          stageWrapper.classList.add('aspect-16-9');
+          dockPreviewBox.classList.add('preview-aspect-16-9');
+          dockAspectLabel.textContent = '16:9';
+        } else if (state.aspectRatio === '9:16') {
+          stageWrapper.classList.add('aspect-9-16');
+          dockPreviewBox.classList.add('preview-aspect-9-16');
+          dockAspectLabel.textContent = '9:16';
+        } else {
+          dockAspectLabel.textContent = 'AUTO';
+        }
+
+        // CSS variables
+        const rootStyle = document.documentElement.style;
+        rootStyle.setProperty('--accent', state.accentColor || '#00e5ff');
+        rootStyle.setProperty('--radius', (state.cornerRadius ?? 18) + 'px');
+        rootStyle.setProperty('--transition-ms', Math.round((state.transitionSpeed || 0.85) * 1000) + 'ms');
+        rootStyle.setProperty('--kb-scale-end', String(1 + ((state.kbIntensity || 8) / 100)));
+        rootStyle.setProperty('--kb-duration', Math.round((state.duration || 6) * 1000 * 1.35) + 'ms');
+
+        const hex = (state.accentColor || '#00e5ff').replace('#', '');
+        if (hex.length === 6) {
+          const r = parseInt(hex.slice(0, 2), 16);
+          const g = parseInt(hex.slice(2, 4), 16);
+          const b = parseInt(hex.slice(4, 6), 16);
+          rootStyle.setProperty('--accent-soft', `rgba(${r}, ${g}, ${b}, 0.25)`);
+        }
+
+        // Frame & transition classes on both main stage and dock preview
+        const frameClass = state.frameStyle || 'frame-glass';
+        const transClass = state.transitionType || 'trans-fade';
+
+        slideshowFrame.className = frameClass + ' ' + transClass;
+        dockPreviewFrame.className = frameClass + ' ' + transClass;
+
+        // Image fit & Ken Burns on existing layers
+        document.querySelectorAll('.slide-media').forEach((img) => {
+          img.classList.toggle('fit-contain', state.objectFit === 'contain');
+          img.classList.toggle('fit-cover', state.objectFit !== 'contain');
+        });
+
+        document.querySelectorAll('.slide-layer').forEach((layer) => {
+          layer.classList.toggle('kb-enabled', Boolean(state.kenBurns));
+        });
+
+        progressTrack.style.display = state.showProgress ? 'block' : 'none';
+        dockProgressTrack.style.display = state.showProgress ? 'block' : 'none';
+
+        updateCaptions();
+        updateStatusIndicators();
+      }
+
+      function syncControlsFromState() {
+        const roomInput = document.getElementById('input-room-code');
+        if (roomInput && document.activeElement !== roomInput) {
+          roomInput.value = state.roomCode || '';
+        }
+        document.querySelectorAll('.aspect-pill').forEach((btn) => {
+          btn.classList.toggle('is-active', btn.dataset.aspect === state.aspectRatio);
+        });
+        document.getElementById('select-aspect').value = state.aspectRatio;
+        document.getElementById('select-backdrop').value = state.backdrop;
+        document.getElementById('select-transition').value = state.transitionType;
+        document.getElementById('select-frame').value = state.frameStyle;
+        document.getElementById('select-fit').value = state.objectFit;
+        document.getElementById('input-accent').value = state.accentColor;
+        document.getElementById('accent-hex').textContent = state.accentColor;
+        document.getElementById('range-radius').value = state.cornerRadius;
+        document.getElementById('radius-val').textContent = state.cornerRadius + 'px';
+        document.getElementById('range-duration').value = state.duration;
+        document.getElementById('duration-val').textContent = Number(state.duration).toFixed(1) + 's';
+        document.getElementById('range-speed').value = state.transitionSpeed;
+        document.getElementById('speed-val').textContent = Number(state.transitionSpeed).toFixed(2) + 's';
+        document.getElementById('range-kb').value = state.kbIntensity;
+        document.getElementById('kb-val').textContent = state.kbIntensity + '%';
+        document.getElementById('toggle-kb').checked = Boolean(state.kenBurns);
+        document.getElementById('toggle-margin').checked = Boolean(state.stageMargin);
+        document.getElementById('toggle-caption').checked = Boolean(state.showCaption);
+        document.getElementById('toggle-progress').checked = Boolean(state.showProgress);
+        document.getElementById('toggle-shuffle').checked = Boolean(state.shuffle);
+      }
+
+      function setAspectRatio(newAspect) {
+        const normalized = normalizeAspect(newAspect);
+        if (!normalized) return;
+        state.aspectRatio = normalized;
+        syncControlsFromState();
+        applyVisuals();
+        persistStateAndSync('aspect');
+        showToast('Aspect Ratio: ' + (normalized === 'auto' ? 'Auto / Fill' : normalized));
+      }
+
+      function updateCaptions() {
+        const active = getActiveSlides();
+        if (!state.showCaption || !active.length) {
+          captionBox.classList.add('is-hidden');
+          dockCaption.classList.add('is-hidden');
+          return;
+        }
+        const safeIdx = ((currentIndex % active.length) + active.length) % active.length;
+        const item = active[safeIdx];
+        const t = (item.title || '').trim();
+        const s = (item.subtitle || '').trim();
+
+        if (!t && !s) {
+          captionBox.classList.add('is-hidden');
+          dockCaption.classList.add('is-hidden');
+          return;
+        }
+
+        captionTitle.textContent = t;
+        captionSub.textContent = s;
+        captionBox.classList.remove('is-hidden');
+
+        dockCaptionTitle.textContent = t;
+        dockCaptionSub.textContent = s;
+        dockCaption.classList.remove('is-hidden');
+      }
+
+      function renderViewportSlide(viewportEl, emptyEl, slideItem, instant) {
+        const prevLayers = Array.from(viewportEl.querySelectorAll('.slide-layer'));
+        prevLayers.forEach((el) => {
+          el.classList.remove('is-active');
+          el.classList.add('is-previous');
+        });
+
+        emptyEl.classList.remove('is-visible');
+
+        const layer = document.createElement('div');
+        layer.className = 'slide-layer' + (state.kenBurns ? ' kb-enabled' : '');
+
+        const img = document.createElement('img');
+        img.className = 'slide-media ' + (state.objectFit === 'contain' ? 'fit-contain' : 'fit-cover');
+        img.src = slideItem.src;
+        img.alt = slideItem.title || '';
+        img.decoding = 'async';
+        img.draggable = false;
+
+        layer.appendChild(img);
+        viewportEl.appendChild(layer);
+
+        if (instant) {
+          prevLayers.forEach((el) => el.remove());
+          layer.classList.add('is-active');
+        } else {
+          requestAnimationFrame(() => {
+            requestAnimationFrame(() => {
+              layer.classList.add('is-active');
+            });
+          });
+          const delayMs = Math.max(350, Math.round((state.transitionSpeed || 0.85) * 1000) + 120);
+          setTimeout(() => {
+            prevLayers.forEach((el) => el.remove());
+          }, delayMs);
+        }
+      }
+
+      function renderSlides(instant) {
+        const active = getActiveSlides();
+        if (!active.length) {
+          slidesViewport.innerHTML = '';
+          dockSlidesViewport.innerHTML = '';
+          emptyStageMsg.classList.add('is-visible');
+          dockEmptyMsg.classList.add('is-visible');
+          captionBox.classList.add('is-hidden');
+          dockCaption.classList.add('is-hidden');
+          progressFill.style.width = '0%';
+          dockProgressFill.style.width = '0%';
+          return;
+        }
+
+        currentIndex = ((currentIndex % active.length) + active.length) % active.length;
+        const currentItem = active[currentIndex];
+
+        renderViewportSlide(slidesViewport, emptyStageMsg, currentItem, instant);
+        renderViewportSlide(dockSlidesViewport, dockEmptyMsg, currentItem, instant);
+
+        elapsedMs = 0;
+        progressFill.style.width = '0%';
+        dockProgressFill.style.width = '0%';
+        updateCaptions();
+      }
+
+      function stepSlide(delta) {
+        const active = getActiveSlides();
+        if (!active.length) return;
+        if (state.shuffle && active.length > 1) {
+          let next = Math.floor(Math.random() * active.length);
+          if (next === currentIndex) {
+            next = (currentIndex + 1) % active.length;
+          }
+          currentIndex = next;
+        } else {
+          currentIndex = (currentIndex + delta + active.length) % active.length;
+        }
+        renderSlides(false);
+      }
+
+      function animationLoop(now) {
+        const dt = Math.min(250, Math.max(0, now - lastFrameTime));
+        lastFrameTime = now;
+
+        const active = getActiveSlides();
+        if (isPlaying && active.length > 0) {
+          elapsedMs += dt;
+          const totalMs = Math.max(1000, (state.duration || 6) * 1000);
+          const pct = Math.min(100, (elapsedMs / totalMs) * 100);
+          if (state.showProgress) {
+            progressFill.style.width = pct.toFixed(1) + '%';
+            dockProgressFill.style.width = pct.toFixed(1) + '%';
+          }
+          if (elapsedMs >= totalMs) {
+            stepSlide(1);
+          }
+        }
+
+        requestAnimationFrame(animationLoop);
+      }
+
+      function compressUploadedFile(file, maxEdge, quality) {
+        return new Promise((resolve) => {
+          const reader = new FileReader();
+          reader.onload = (ev) => {
+            const raw = ev.target.result;
+            if (typeof raw !== 'string' || file.type === 'image/svg+xml' || file.type === 'image/gif') {
+              resolve(raw);
+              return;
+            }
+            const img = new Image();
+            img.onload = () => {
+              let w = img.naturalWidth || img.width;
+              let h = img.naturalHeight || img.height;
+              if (w > maxEdge || h > maxEdge) {
+                if (w >= h) {
+                  h = Math.max(1, Math.round((h * maxEdge) / w));
+                  w = maxEdge;
+                } else {
+                  w = Math.max(1, Math.round((w * maxEdge) / h));
+                  h = maxEdge;
+                }
+              }
+              const canvas = document.createElement('canvas');
+              canvas.width = w;
+              canvas.height = h;
+              const ctx = canvas.getContext('2d');
+              if (!ctx) {
+                resolve(raw);
+                return;
+              }
+              ctx.drawImage(img, 0, 0, w, h);
+              try {
+                const mime = file.type === 'image/png' ? 'image/png' : 'image/jpeg';
+                const compressed = mime === 'image/jpeg' ? canvas.toDataURL('image/jpeg', quality) : canvas.toDataURL('image/png');
+                resolve(compressed && compressed.length < raw.length ? compressed : raw);
+              } catch (e) {
+                resolve(raw);
+              }
+            };
+            img.onerror = () => resolve(raw);
+            img.src = raw;
+          };
+          reader.onerror = () => resolve(null);
+          reader.readAsDataURL(file);
+        });
+      }
+
+      function clearDemoSlidesForCustom() {
+        const onlyDemo = slides.length > 0 && slides.every((s) => String(s.id || '').startsWith('demo-'));
+        if (!state.usingCustomSlides || onlyDemo) {
+          slides = slides.filter((s) => !String(s.id || '').startsWith('demo-'));
+          state.usingCustomSlides = true;
+        }
+      }
+
+      function ingestLocalFiles(fileList) {
+        const files = Array.from(fileList || []).filter((f) => f && f.type && f.type.startsWith('image/'));
+        if (!files.length) return;
+
+        clearDemoSlidesForCustom();
+
+        const batch = [];
+        let doneCount = 0;
+        let addedCount = 0;
+        let flushTimer = null;
+
+        async function commitBatch() {
+          if (!batch.length) return;
+          const items = batch.splice(0, batch.length);
+          const wasEmpty = getActiveSlides().length === 0;
+          slides.push(...items);
+          await persistSlidesToDB();
+          renderSlideQueue();
+          persistStateAndSync('upload');
+          if (wasEmpty) {
+            currentIndex = 0;
+            renderSlides(true);
+          }
+        }
+
+        files.forEach((file) => {
+          compressUploadedFile(file, 1400, 0.82).then((dataUrl) => {
+            if (dataUrl) {
+              const title = file.name.replace(/\.[^/.]+$/, '').replace(/[-_]+/g, ' ').trim();
+              batch.push({
+                id: 'img-' + Date.now() + '-' + Math.random().toString(36).slice(2, 10),
+                src: dataUrl,
+                title: title || '',
+                subtitle: '',
+                enabled: true
+              });
+              addedCount++;
+            }
+            doneCount++;
+
+            if (batch.length >= 25) {
+              clearTimeout(flushTimer);
+              flushTimer = null;
+              commitBatch();
+            } else if (!flushTimer) {
+              flushTimer = setTimeout(() => {
+                flushTimer = null;
+                commitBatch();
+              }, 120);
+            }
+
+            if (doneCount === files.length) {
+              clearTimeout(flushTimer);
+              flushTimer = null;
+              commitBatch().then(() => {
+                showToast('Added ' + addedCount + (addedCount === 1 ? ' image' : ' images'));
+              });
+            }
+          });
+        });
+      }
+
+      async function ingestBulkUrls() {
+        const textarea = document.getElementById('bulk-url-input');
+        const lines = textarea.value.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+        if (!lines.length) return;
+
+        const newItems = [];
+        lines.forEach((line, idx) => {
+          const parts = line.split('|').map((p) => p.trim());
+          const url = parts[0];
+          if (/^(https?:\/\/|data:image\/)/i.test(url)) {
+            newItems.push({
+              id: 'url-' + Date.now() + '-' + idx + '-' + Math.random().toString(36).slice(2, 7),
+              src: url,
+              title: parts[1] || '',
+              subtitle: parts[2] || '',
+              enabled: true
+            });
+          }
+        });
+
+        if (!newItems.length) {
+          showToast('Enter valid http(s) or image URLs');
+          return;
+        }
+
+        clearDemoSlidesForCustom();
+        const wasEmpty = getActiveSlides().length === 0;
+        slides.push(...newItems);
+        textarea.value = '';
+        await persistSlidesToDB();
+        renderSlideQueue();
+        persistStateAndSync('urls');
+        if (wasEmpty) {
+          currentIndex = 0;
+          renderSlides(true);
+        }
+        showToast('Added ' + newItems.length + (newItems.length === 1 ? ' URL' : ' URLs'));
+      }
+
+      function renderSlideQueue() {
+        const queueEl = document.getElementById('slide-queue-list');
+        if (!queueEl) return;
+        queueEl.innerHTML = '';
+
+        if (!slides.length) {
+          const msg = document.createElement('div');
+          msg.className = 'text-[11px] text-slate-400 py-2 text-center';
+          msg.textContent = 'No images in queue.';
+          queueEl.appendChild(msg);
+          return;
+        }
+
+        slides.forEach((item, idx) => {
+          const row = document.createElement('div');
+          row.className = 'slide-row';
+
+          const thumb = document.createElement('img');
+          thumb.className = 'slide-thumb';
+          thumb.src = item.src;
+          thumb.alt = item.title || 'Slide';
+
+          const info = document.createElement('div');
+          info.className = 'min-w-0 flex-1';
+          const nameEl = document.createElement('div');
+          nameEl.className = 'text-[11px] font-semibold text-slate-100 truncate';
+          nameEl.textContent = item.title || (String(item.id || '').startsWith('demo-') ? 'Demo Slide' : 'Image');
+          const statusEl = document.createElement('div');
+          statusEl.className = 'text-[10px] text-slate-400 truncate';
+          statusEl.textContent = item.enabled === false ? 'Disabled' : 'Enabled';
+          info.appendChild(nameEl);
+          info.appendChild(statusEl);
+
+          const upBtn = document.createElement('button');
+          upBtn.type = 'button';
+          upBtn.className = 'mini-btn';
+          upBtn.textContent = '↑';
+          upBtn.disabled = idx === 0;
+          upBtn.addEventListener('click', async () => {
+            if (idx === 0) return;
+            const temp = slides[idx - 1];
+            slides[idx - 1] = slides[idx];
+            slides[idx] = temp;
+            await persistSlidesToDB();
+            renderSlideQueue();
+            persistStateAndSync('reorder');
+            renderSlides(true);
+          });
+
+          const downBtn = document.createElement('button');
+          downBtn.type = 'button';
+          downBtn.className = 'mini-btn';
+          downBtn.textContent = '↓';
+          downBtn.disabled = idx === slides.length - 1;
+          downBtn.addEventListener('click', async () => {
+            if (idx === slides.length - 1) return;
+            const temp = slides[idx + 1];
+            slides[idx + 1] = slides[idx];
+            slides[idx] = temp;
+            await persistSlidesToDB();
+            renderSlideQueue();
+            persistStateAndSync('reorder');
+            renderSlides(true);
+          });
+
+          const toggleBtn = document.createElement('button');
+          toggleBtn.type = 'button';
+          toggleBtn.className = 'mini-btn';
+          toggleBtn.textContent = item.enabled === false ? 'Off' : 'On';
+          toggleBtn.addEventListener('click', async () => {
+            slides[idx].enabled = item.enabled === false ? true : false;
+            await persistSlidesToDB();
+            renderSlideQueue();
+            persistStateAndSync('toggle');
+            renderSlides(true);
+          });
+
+          const removeBtn = document.createElement('button');
+          removeBtn.type = 'button';
+          removeBtn.className = 'mini-btn text-rose-300';
+          removeBtn.textContent = '×';
+          removeBtn.addEventListener('click', async () => {
+            slides.splice(idx, 1);
+            state.usingCustomSlides = true;
+            await persistSlidesToDB();
+            renderSlideQueue();
+            persistStateAndSync('remove');
+            renderSlides(true);
+          });
+
+          row.appendChild(thumb);
+          row.appendChild(info);
+          row.appendChild(upBtn);
+          row.appendChild(downBtn);
+          row.appendChild(toggleBtn);
+          row.appendChild(removeBtn);
+          queueEl.appendChild(row);
+        });
+      }
+
+      function copyTextToClipboard(text) {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).catch(() => {});
+        }
+        const helper = document.createElement('textarea');
+        helper.value = text;
+        helper.style.position = 'fixed';
+        helper.style.opacity = '0';
+        document.body.appendChild(helper);
+        helper.select();
+        try {
+          document.execCommand('copy');
+        } catch (e) {}
+        document.body.removeChild(helper);
+      }
+
+      function exportJsonFile() {
+        const payload = {
+          version: 5,
+          state: state,
+          slides: slides
+        };
+        const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = 'prism-slideshow-overlay.json';
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1200);
+        showToast('Exported JSON');
+      }
+
+      function importJsonFile(file) {
+        const reader = new FileReader();
+        reader.onload = async (ev) => {
+          try {
+            const parsed = JSON.parse(ev.target.result);
+            if (parsed && typeof parsed === 'object') {
+              if (parsed.state && typeof parsed.state === 'object') {
+                Object.assign(state, parsed.state);
+              }
+              if (Array.isArray(parsed.slides)) {
+                slides = parsed.slides.filter((s) => s && typeof s.src === 'string');
+                state.usingCustomSlides = true;
+                await persistSlidesToDB();
+              }
+              currentIndex = 0;
+              syncControlsFromState();
+              applyVisuals();
+              renderSlideQueue();
+              persistStateAndSync('import-json');
+              renderSlides(true);
+              showToast('Imported JSON overlay');
+            }
+          } catch (err) {
+            showToast('Invalid JSON file');
+          }
+        };
+        reader.readAsText(file);
+      }
+
+      async function applyPastedHashOrJson() {
+        const box = document.getElementById('hash-url-box');
+        const raw = (box.value || '').trim();
+        if (!raw) return;
+
+        // Check if URL containing #state=...
+        const hashMatch = raw.match(/state=([A-Za-z0-9+/=]+)/);
+        if (hashMatch && hashMatch[1]) {
+          try {
+            const decoded = JSON.parse(decodeURIComponent(escape(atob(hashMatch[1]))));
+            await applyExternalBundle(decoded);
+            persistStateAndSync('pasted-hash');
+            showToast('Loaded #state URL');
+            return;
+          } catch (err) {
+            showToast('Could not parse #state URL');
+            return;
+          }
+        }
+
+        // Otherwise try direct JSON payload
+        try {
+          const parsed = JSON.parse(raw);
+          await applyExternalBundle(parsed);
+          persistStateAndSync('pasted-json');
+          showToast('Loaded JSON payload');
+        } catch (err) {
+          showToast('Paste a valid #state URL or JSON payload');
+        }
+      }
+
+      function bindEvents() {
+        // HUD toggle & hotkeys
+        hudToggleBtn.addEventListener('click', () => {
+          if (isCleanMode) {
+            setCleanMode(false);
+            applyVisuals();
+          } else {
+            controlHud.classList.toggle('is-collapsed');
+          }
+        });
+
+        document.getElementById('btn-collapse-hud').addEventListener('click', () => {
+          controlHud.classList.add('is-collapsed');
+        });
+
+        window.addEventListener('keydown', (e) => {
+          const activeTag = document.activeElement && document.activeElement.tagName;
+          if (activeTag === 'INPUT' || activeTag === 'TEXTAREA' || activeTag === 'SELECT') return;
+          if (e.key === 'h' || e.key === 'H') {
+            if (isCleanMode) {
+              setCleanMode(false);
+              applyVisuals();
+              showToast('Control dock opened');
+            } else {
+              controlHud.classList.toggle('is-collapsed');
+            }
+          } else if (e.key === ' ') {
+            e.preventDefault();
+            isPlaying = !isPlaying;
+            document.getElementById('btn-play-pause').textContent = isPlaying ? 'Pause' : 'Play';
+          } else if (e.key === 'ArrowRight') {
+            stepSlide(1);
+          } else if (e.key === 'ArrowLeft') {
+            stepSlide(-1);
+          }
+        });
+
+        // Playback controls
+        const playPauseBtn = document.getElementById('btn-play-pause');
+        playPauseBtn.addEventListener('click', () => {
+          isPlaying = !isPlaying;
+          playPauseBtn.textContent = isPlaying ? 'Pause' : 'Play';
+        });
+
+        document.getElementById('btn-prev').addEventListener('click', () => stepSlide(-1));
+        document.getElementById('btn-next').addEventListener('click', () => stepSlide(1));
+
+        // Aspect Ratio Buttons (16:9, 9:16, Auto / Fill) & Select
+        document.querySelectorAll('.aspect-pill').forEach((btn) => {
+          btn.addEventListener('click', (e) => {
+            e.preventDefault();
+            const targetAspect = btn.getAttribute('data-aspect') || btn.dataset.aspect;
+            setAspectRatio(targetAspect);
+          });
+        });
+
+        document.getElementById('select-aspect').addEventListener('change', (e) => {
+          setAspectRatio(e.target.value);
+        });
+
+        // Backdrop, Transition, Frame, Fit, Accent
+        document.getElementById('select-backdrop').addEventListener('change', (e) => {
+          state.backdrop = e.target.value;
+          applyVisuals();
+          persistStateAndSync('backdrop');
+        });
+
+        document.getElementById('select-transition').addEventListener('change', (e) => {
+          state.transitionType = e.target.value;
+          applyVisuals();
+          persistStateAndSync('transition');
+          renderSlides(false);
+        });
+
+        document.getElementById('select-frame').addEventListener('change', (e) => {
+          state.frameStyle = e.target.value;
+          applyVisuals();
+          persistStateAndSync('frame');
+        });
+
+        document.getElementById('select-fit').addEventListener('change', (e) => {
+          state.objectFit = e.target.value;
+          applyVisuals();
+          persistStateAndSync('fit');
+        });
+
+        document.getElementById('input-accent').addEventListener('input', (e) => {
+          state.accentColor = e.target.value;
+          document.getElementById('accent-hex').textContent = state.accentColor;
+          applyVisuals();
+          persistStateAndSync('accent');
+        });
+
+        // Sliders
+        document.getElementById('range-radius').addEventListener('input', (e) => {
+          state.cornerRadius = parseInt(e.target.value, 10) || 0;
+          document.getElementById('radius-val').textContent = state.cornerRadius + 'px';
+          applyVisuals();
+          persistStateAndSync('radius');
+        });
+
+        document.getElementById('range-duration').addEventListener('input', (e) => {
+          state.duration = parseFloat(e.target.value) || 6;
+          document.getElementById('duration-val').textContent = state.duration.toFixed(1) + 's';
+          applyVisuals();
+          persistStateAndSync('duration');
+        });
+
+        document.getElementById('range-speed').addEventListener('input', (e) => {
+          state.transitionSpeed = parseFloat(e.target.value) || 0.85;
+          document.getElementById('speed-val').textContent = state.transitionSpeed.toFixed(2) + 's';
+          applyVisuals();
+          persistStateAndSync('speed');
+        });
+
+        document.getElementById('range-kb').addEventListener('input', (e) => {
+          state.kbIntensity = parseInt(e.target.value, 10) || 8;
+          document.getElementById('kb-val').textContent = state.kbIntensity + '%';
+          applyVisuals();
+          persistStateAndSync('kb');
+        });
+
+        // Toggles
+        document.getElementById('toggle-kb').addEventListener('change', (e) => {
+          state.kenBurns = e.target.checked;
+          applyVisuals();
+          persistStateAndSync('toggle-kb');
+        });
+
+        document.getElementById('toggle-margin').addEventListener('change', (e) => {
+          state.stageMargin = e.target.checked;
+          applyVisuals();
+          persistStateAndSync('toggle-margin');
+        });
+
+        document.getElementById('toggle-caption').addEventListener('change', (e) => {
+          state.showCaption = e.target.checked;
+          updateCaptions();
+          persistStateAndSync('toggle-caption');
+        });
+
+        document.getElementById('toggle-progress').addEventListener('change', (e) => {
+          state.showProgress = e.target.checked;
+          applyVisuals();
+          persistStateAndSync('toggle-progress');
+        });
+
+        document.getElementById('toggle-shuffle').addEventListener('change', (e) => {
+          state.shuffle = e.target.checked;
+          persistStateAndSync('toggle-shuffle');
+        });
+
+        // File Dropzone & Picker
+        const dropZone = document.getElementById('drop-zone');
+        const filePicker = document.getElementById('file-picker');
+
+        dropZone.addEventListener('click', () => filePicker.click());
+        filePicker.addEventListener('change', (e) => {
+          ingestLocalFiles(e.target.files);
+          e.target.value = '';
+        });
+
+        dropZone.addEventListener('dragover', (e) => {
+          e.preventDefault();
+          dropZone.classList.add('drag-over');
+        });
+        dropZone.addEventListener('dragleave', () => {
+          dropZone.classList.remove('drag-over');
+        });
+        dropZone.addEventListener('drop', (e) => {
+          e.preventDefault();
+          dropZone.classList.remove('drag-over');
+          if (e.dataTransfer && e.dataTransfer.files) {
+            ingestLocalFiles(e.dataTransfer.files);
+          }
+        });
+
+        // Bulk URLs, Demo Restore, Clear
+        document.getElementById('btn-add-urls').addEventListener('click', ingestBulkUrls);
+
+        document.getElementById('btn-restore-demo').addEventListener('click', async () => {
+          slides = DEMO_SLIDES.map((item) => Object.assign({}, item));
+          state.usingCustomSlides = false;
+          currentIndex = 0;
+          await persistSlidesToDB();
+          renderSlideQueue();
+          persistStateAndSync('restore-demo');
+          renderSlides(true);
+          showToast('Restored demo deck');
+        });
+
+        document.getElementById('btn-clear-all').addEventListener('click', async () => {
+          slides = [];
+          state.usingCustomSlides = true;
+          currentIndex = 0;
+          await persistSlidesToDB();
+          renderSlideQueue();
+          persistStateAndSync('clear-all');
+          renderSlides(true);
+          showToast('Cleared all slides');
+        });
+
+        // Copy Overlay URL, Force Sync, JSON Export/Import, Hash/JSON box
+        document.getElementById('btn-new-room').addEventListener('click', () => {
+          state.roomCode = generateRoomCode();
+          syncControlsFromState();
+          setupRoomChannelAndRelay();
+          persistStateAndSync('new-room');
+          showToast('Created ' + state.roomCode);
+        });
+
+        document.getElementById('btn-join-room').addEventListener('click', () => {
+          const roomInput = document.getElementById('input-room-code');
+          const code = sanitizeRoomCode(roomInput.value) || generateRoomCode();
+          state.roomCode = code;
+          roomInput.value = code;
+          setupRoomChannelAndRelay();
+          persistStateAndSync('join-room');
+          showToast('Joined ' + code);
+        });
+
+        document.getElementById('input-room-code').addEventListener('keydown', (e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            document.getElementById('btn-join-room').click();
+          }
+        });
+
+        document.getElementById('btn-copy-widget-url').addEventListener('click', () => {
+          if (!state.roomCode) {
+            state.roomCode = generateRoomCode();
+            syncControlsFromState();
+            setupRoomChannelAndRelay();
+            persistStateAndSync('auto-room');
+          }
+          const widgetUrl = buildRoomUrl('widget', state.roomCode);
+          copyTextToClipboard(widgetUrl);
+          const box = document.getElementById('hash-url-box');
+          if (box) box.value = widgetUrl;
+          showToast('Copied PRISM Widget URL (' + state.roomCode + ')');
+        });
+
+        document.getElementById('btn-copy-control-url').addEventListener('click', () => {
+          if (!state.roomCode) {
+            state.roomCode = generateRoomCode();
+            syncControlsFromState();
+            setupRoomChannelAndRelay();
+            persistStateAndSync('auto-room');
+          }
+          const controlUrl = buildRoomUrl('control', state.roomCode);
+          copyTextToClipboard(controlUrl);
+          const box = document.getElementById('hash-url-box');
+          if (box) box.value = controlUrl;
+          showToast('Copied Control URL (' + state.roomCode + ')');
+        });
+
+        document.getElementById('btn-copy-overlay-url').addEventListener('click', () => {
+          const overlayUrl = buildShareableHashUrl(true);
+          copyTextToClipboard(overlayUrl);
+          const box = document.getElementById('hash-url-box');
+          if (box) box.value = overlayUrl;
+          showToast('Copied Embedded #state URL');
+        });
+
+        document.getElementById('btn-force-sync').addEventListener('click', () => {
+          persistStateAndSync('force-sync');
+          renderSlides(true);
+          showToast('Pushed live state');
+        });
+
+        document.getElementById('btn-export-json').addEventListener('click', exportJsonFile);
+
+        const jsonFileInput = document.getElementById('json-file-input');
+        document.getElementById('btn-import-json').addEventListener('click', () => jsonFileInput.click());
+        jsonFileInput.addEventListener('change', (e) => {
+          if (e.target.files && e.target.files[0]) {
+            importJsonFile(e.target.files[0]);
+            e.target.value = '';
+          }
+        });
+
+        document.getElementById('btn-apply-hash-box').addEventListener('click', applyPastedHashOrJson);
+
+        // Listen for live updates across same-origin tabs / PRISM browser sources
+        window.addEventListener('storage', (ev) => {
+          const activeKey = getStorageKey(state.roomCode);
+          if (ev.key === activeKey && ev.newValue) {
+            try {
+              applyExternalBundle(JSON.parse(ev.newValue));
+            } catch (e) {}
+          }
+        });
+
+        window.addEventListener('hashchange', () => {
+          const hashParams = new URLSearchParams((window.location.hash || '').replace(/^#/, ''));
+          const b64 = hashParams.get('state');
+          if (b64) {
+            try {
+              const decoded = JSON.parse(decodeURIComponent(escape(atob(b64))));
+              applyExternalBundle(decoded);
+            } catch (e) {}
+          }
+        });
+      }
+
+      async function init() {
+        // Check URL parameters first so room & mode are known before reading storage
+        parseInitialUrlParams();
+        const urlSnapBundle = parseRoomSnapshotParam();
+
+        if (!state.roomCode && !isCleanMode) {
+          state.roomCode = generateRoomCode();
+        }
+
+        currentBoundStorageKey = getStorageKey(state.roomCode);
+
+        // Load persisted state for this room (or fallback legacy key)
+        try {
+          const savedRaw = localStorage.getItem(currentBoundStorageKey) || localStorage.getItem('prism_slideshow_state_v5');
+          if (savedRaw) {
+            const parsed = JSON.parse(savedRaw);
+            if (parsed && typeof parsed === 'object') {
+              const incomingRoom = state.roomCode;
+              if (parsed.state && typeof parsed.state === 'object') {
+                Object.assign(state, parsed.state);
+              }
+              if (incomingRoom) {
+                state.roomCode = incomingRoom;
+              }
+              if (Array.isArray(parsed.slides)) {
+                slides = parsed.slides.filter((s) => s && typeof s.src === 'string' && s.src.length > 0);
+              }
+            }
+          }
+        } catch (e) {}
+
+        // Load unlimited slides from IndexedDB if available
+        const dbSlides = await loadSlidesFromDB();
+        if (dbSlides.length > 0) {
+          slides = dbSlides;
+          if (!dbSlides.every((s) => String(s.id || '').startsWith('demo-'))) {
+            state.usingCustomSlides = true;
+          }
+        } else if (!slides.length && !state.usingCustomSlides) {
+          slides = DEMO_SLIDES.map((item) => Object.assign({}, item));
+        }
+
+        // Apply URL snapshot if newer than local state
+        if (urlSnapBundle) {
+          const snapSeq = Number(urlSnapBundle.seq || 0);
+          const snapTime = Number((urlSnapBundle.state && urlSnapBundle.state.updatedAt) || 0);
+          if (snapSeq >= Number(state.seq || 0) || snapTime >= Number(state.updatedAt || 0)) {
+            await applyExternalBundle(urlSnapBundle);
+          }
+        }
+
+        // Re-apply explicit URL overrides (#state= / ?aspect= / ?clean= / ?control=)
+        parseInitialUrlParams();
+
+        if (!slides.length && !state.usingCustomSlides) {
+          slides = DEMO_SLIDES.map((item) => Object.assign({}, item));
+        }
+
+        bindEvents();
+        setupRoomChannelAndRelay();
+        syncControlsFromState();
+        applyVisuals();
+        renderSlideQueue();
+        persistStateAndSync('init');
+        renderSlides(true);
+
+        lastFrameTime = performance.now();
+        requestAnimationFrame(animationLoop);
+      }
+
+      window.addEventListener('DOMContentLoaded', init);
+    })();
+  </script>
+</body>
+</html>
