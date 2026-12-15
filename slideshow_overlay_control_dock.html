@@ -1,0 +1,2071 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Prism Live Studio — Infinite Slideshow Overlay & Mobile Control Dock</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- PeerJS for Cross-App / Cross-Device Real-Time WebRTC Bridge (No Interact Window Needed) -->
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <!-- Google Font: Inter -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <!-- Font Awesome Icons -->
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+          },
+          colors: {
+            prism: {
+              bg: '#090b10',
+              panel: '#121622',
+              card: '#191f2e',
+              border: '#263045',
+              accent: '#6366f1',
+              cyan: '#06b6d4',
+            }
+          }
+        }
+      }
+    };
+  </script>
+
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      font-family: 'Inter', sans-serif;
+      overflow-x: hidden;
+    }
+
+    /* 100% Transparent Canvas for Prism Live Studio Android Web Overlay */
+    body.mode-overlay {
+      background: transparent !important;
+      background-color: rgba(0, 0, 0, 0) !important;
+      overflow: hidden;
+      user-select: none;
+      -webkit-user-select: none;
+      width: 100vw;
+      height: 100vh;
+    }
+
+    body.mode-dock {
+      background-color: #090b10;
+      color: #f1f5f9;
+    }
+
+    /* Custom Scrollbar for Dock */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #090b10;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #2b354b;
+      border-radius: 9999px;
+    }
+
+    /* Checkerboard transparency grid in Dock preview monitor */
+    .transparency-grid {
+      background-color: #0d111a;
+      background-image:
+        linear-gradient(45deg, #161c2b 25%, transparent 25%),
+        linear-gradient(-45deg, #161c2b 25%, transparent 25%),
+        linear-gradient(45deg, transparent 75%, #161c2b 75%),
+        linear-gradient(-45deg, transparent 75%, #161c2b 75%);
+      background-size: 20px 20px;
+      background-position: 0 0, 0 10px, 10px -10px, -10px 0;
+    }
+
+    /* Hardware-accelerated Slide Layers for Android WebView & Desktop */
+    .slide-layer {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      transform: translateZ(0);
+      -webkit-transform: translateZ(0);
+      backface-visibility: hidden;
+      -webkit-backface-visibility: hidden;
+      will-change: transform, opacity, filter;
+    }
+
+    /* Transition 1: Crossfade */
+    .trans-fade-enter { opacity: 0; }
+    .trans-fade-active {
+      opacity: 1;
+      transition: opacity var(--trans-duration, 800ms) cubic-bezier(0.4, 0, 0.2, 1);
+    }
+    .trans-fade-exit {
+      opacity: 0;
+      transition: opacity var(--trans-duration, 800ms) cubic-bezier(0.4, 0, 0.2, 1);
+    }
+
+    /* Transition 2: Horizontal Slide */
+    .trans-slide-enter {
+      transform: translateX(100%);
+      opacity: 0.3;
+    }
+    .trans-slide-active {
+      transform: translateX(0%);
+      opacity: 1;
+      transition: transform var(--trans-duration, 800ms) cubic-bezier(0.22, 1, 0.36, 1),
+                  opacity var(--trans-duration, 800ms) ease;
+    }
+    .trans-slide-exit {
+      transform: translateX(-35%);
+      opacity: 0;
+      transition: transform var(--trans-duration, 800ms) cubic-bezier(0.22, 1, 0.36, 1),
+                  opacity var(--trans-duration, 800ms) ease;
+    }
+
+    /* Transition 3: Cinematic Blur Dissolve */
+    .trans-blur-enter {
+      opacity: 0;
+      filter: blur(18px);
+      transform: scale(1.06);
+    }
+    .trans-blur-active {
+      opacity: 1;
+      filter: blur(0px);
+      transform: scale(1);
+      transition: opacity var(--trans-duration, 800ms) ease,
+                  filter var(--trans-duration, 800ms) ease,
+                  transform var(--trans-duration, 800ms) ease;
+    }
+    .trans-blur-exit {
+      opacity: 0;
+      filter: blur(18px);
+      transform: scale(0.96);
+      transition: opacity var(--trans-duration, 800ms) ease,
+                  filter var(--trans-duration, 800ms) ease,
+                  transform var(--trans-duration, 800ms) ease;
+    }
+
+    /* Transition 4: Ken Burns Slow Zoom */
+    .trans-zoom-enter { opacity: 0; }
+    .trans-zoom-active {
+      opacity: 1;
+      transition: opacity var(--trans-duration, 800ms) ease;
+    }
+    .trans-zoom-exit {
+      opacity: 0;
+      transition: opacity var(--trans-duration, 800ms) ease;
+    }
+    @keyframes kenBurnsPan {
+      0% { transform: scale(1) translate(0, 0); }
+      100% { transform: scale(1.1) translate(-1%, -1%); }
+    }
+    .ken-burns-motion {
+      animation: kenBurnsPan var(--slide-duration, 6000ms) ease-out forwards;
+    }
+  </style>
+</head>
+<body class="mode-dock">
+
+  <!-- =====================================================================
+       VIEW 1: PURE TRANSPARENT VIEWER OVERLAY (?mode=overlay)
+       Zero buttons, zero setup cards, zero counters, zero text on screen.
+       Designed for Prism Live Studio Android & Desktop Web Overlay Widgets.
+       ===================================================================== -->
+  <div id="overlayView" class="hidden w-screen h-screen flex items-center justify-center relative overflow-hidden bg-transparent">
+    <div id="overlayFrame" class="relative overflow-hidden transition-all duration-300 flex items-center justify-center">
+      <div id="overlayStage" class="relative w-full h-full overflow-hidden"></div>
+    </div>
+  </div>
+
+
+  <!-- =====================================================================
+       VIEW 2: EXTERNAL BROWSER CONTROL DOCK (Default View)
+       Runs in Chrome / Safari / Desktop Browser while Prism Live Studio runs
+       the Overlay URL in the background or on another device.
+       ===================================================================== -->
+  <div id="dockView" class="hidden min-h-screen flex flex-col">
+
+    <!-- Sticky Header with Live Prism Connection Status -->
+    <header class="sticky top-0 z-40 bg-prism-panel/95 backdrop-blur-md border-b border-prism-border px-4 sm:px-6 py-3">
+      <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
+        <div class="flex items-center gap-3">
+          <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-indigo-500 via-purple-500 to-cyan-400 flex items-center justify-center shadow-lg shadow-indigo-500/20 flex-shrink-0">
+            <i class="fa-solid fa-tower-broadcast text-white text-sm"></i>
+          </div>
+          <div>
+            <div class="flex items-center gap-2 flex-wrap">
+              <h1 class="text-sm sm:text-base font-bold tracking-tight text-white">Prism Slideshow Control Dock</h1>
+              <!-- Live Connection Indicator -->
+              <span id="connectionStatusPill"
+                class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-amber-500/15 text-amber-300 border border-amber-500/30">
+                <span id="connectionDot" class="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse"></span>
+                <span id="connectionStatusText">Initializing Live Room...</span>
+              </span>
+            </div>
+            <p class="text-[11px] text-slate-400 mt-0.5">
+              Room ID: <strong id="roomCodeDisplay" class="text-cyan-400 font-mono tracking-wider">----</strong> &bull; Unlimited slides &bull; Zero viewer UI
+            </p>
+          </div>
+        </div>
+
+        <!-- Primary Action: Copy Overlay URL for Prism Live Studio -->
+        <div class="flex items-center gap-2 flex-wrap">
+          <button id="copyPrismUrlBtn" type="button"
+            class="px-4 py-2.5 rounded-xl bg-gradient-to-r from-indigo-600 to-cyan-600 hover:from-indigo-500 hover:to-cyan-500 text-white text-xs font-bold shadow-lg shadow-indigo-600/25 flex items-center gap-2 transition cursor-pointer">
+            <i class="fa-regular fa-copy"></i>
+            <span>Copy Prism Overlay URL</span>
+          </button>
+          <button id="openPreviewTabBtn" type="button" title="Test Overlay in New Tab"
+            class="px-3 py-2.5 rounded-xl bg-prism-card hover:bg-slate-800 text-slate-200 text-xs font-medium border border-prism-border flex items-center gap-1.5 transition cursor-pointer">
+            <i class="fa-solid fa-up-right-from-square text-indigo-400"></i>
+            <span class="hidden sm:inline">Test Overlay</span>
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Android / Mobile Setup Banner (Clear 3-Step Workflow) -->
+    <div class="max-w-7xl w-full mx-auto px-4 sm:px-6 pt-4">
+      <div class="rounded-2xl bg-gradient-to-r from-indigo-950/60 via-prism-panel to-cyan-950/40 border border-indigo-500/30 p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div class="flex items-start gap-3">
+          <div class="w-8 h-8 rounded-lg bg-indigo-500/20 text-indigo-300 flex items-center justify-center flex-shrink-0 mt-0.5">
+            <i class="fa-solid fa-mobile-screen-button"></i>
+          </div>
+          <div class="text-xs text-slate-300 leading-relaxed">
+            <strong class="text-white block sm:inline">How to connect Prism Live Studio (Android / iOS / PC):</strong>
+            1) Tap <span class="text-cyan-300 font-semibold">Copy Prism Overlay URL</span> above &rarr;
+            2) Paste it into Prism's <span class="text-indigo-300 font-semibold">Web / URL Overlay Widget</span> &rarr;
+            3) Keep this browser tab open to push photos &amp; control slides live!
+          </div>
+        </div>
+        <div class="flex items-center gap-2 flex-shrink-0">
+          <button id="forceSyncNowBtn" type="button"
+            class="px-3 py-2 rounded-xl bg-prism-card hover:bg-slate-800 text-cyan-300 border border-cyan-500/30 text-xs font-semibold flex items-center gap-1.5 transition cursor-pointer">
+            <i class="fa-solid fa-rotate"></i>
+            <span>Push Sync Now</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Main Dashboard Grid -->
+    <main class="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+      <!-- LEFT COLUMN (7 cols): Live Program Preview, Transport & 9:16 / 16:9 Controls -->
+      <div class="lg:col-span-7 flex flex-col gap-5">
+
+        <!-- Program Monitor Card -->
+        <section class="bg-prism-panel border border-prism-border rounded-2xl p-4 sm:p-5 shadow-xl">
+          <div class="flex items-center justify-between mb-3">
+            <div class="flex items-center gap-2">
+              <span class="px-2 py-0.5 rounded-md bg-rose-500/20 text-rose-400 border border-rose-500/30 text-[11px] font-bold uppercase tracking-wider">
+                Program Monitor
+              </span>
+              <span id="aspectBadge" class="text-xs text-slate-400 font-medium">9:16 Vertical</span>
+            </div>
+            <!-- Dock-only counter (NEVER shown on the viewer overlay) -->
+            <div class="text-xs font-medium text-slate-300 bg-prism-card px-2.5 py-1 rounded-lg border border-prism-border">
+              Slide <span id="dockCurrentNum" class="text-indigo-400 font-bold">0</span> / <span id="dockTotalNum" class="font-bold">0</span>
+            </div>
+          </div>
+
+          <!-- Scaled Preview Stage -->
+          <div class="transparency-grid w-full h-64 sm:h-80 rounded-xl border border-prism-border relative flex items-center justify-center overflow-hidden p-3">
+            <div id="dockPreviewFrame" class="relative overflow-hidden transition-all duration-300 flex items-center justify-center shadow-2xl">
+              <div id="dockPreviewStage" class="relative w-full h-full overflow-hidden"></div>
+            </div>
+
+            <!-- Empty State inside Dock Preview -->
+            <div id="previewEmptyState" class="absolute inset-0 flex flex-col items-center justify-center text-center p-6 pointer-events-none">
+              <div class="w-12 h-12 rounded-2xl bg-slate-800/90 border border-slate-700 flex items-center justify-center mb-3 text-indigo-400">
+                <i class="fa-regular fa-images text-xl"></i>
+              </div>
+              <p class="text-sm font-semibold text-slate-200">Ready for your images</p>
+              <p class="text-xs text-slate-400 mt-1 max-w-xs">Upload photos from your phone gallery or paste image URLs to start broadcasting.</p>
+            </div>
+          </div>
+
+          <!-- Slide Timer Progress Bar -->
+          <div class="mt-3">
+            <div class="w-full h-1.5 bg-prism-card rounded-full overflow-hidden">
+              <div id="slideProgressBar" class="h-full bg-gradient-to-r from-indigo-500 to-cyan-400 w-0"></div>
+            </div>
+          </div>
+
+          <!-- Transfer Progress Bar (Shown when pushing photos over WebRTC to Android Prism) -->
+          <div id="transferStatusWrap" class="hidden mt-3 p-2.5 rounded-xl bg-cyan-950/50 border border-cyan-500/30">
+            <div class="flex items-center justify-between text-[11px] text-cyan-200 mb-1">
+              <span id="transferStatusLabel">Syncing images to Prism Live Studio...</span>
+              <span id="transferPctLabel" class="font-bold">0%</span>
+            </div>
+            <div class="w-full h-1.5 bg-slate-900 rounded-full overflow-hidden">
+              <div id="transferProgressBar" class="h-full bg-cyan-400 w-0 transition-all duration-150"></div>
+            </div>
+          </div>
+
+          <!-- Transport Controls -->
+          <div class="mt-4 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-2">
+              <button id="prevBtn" type="button" title="Previous Slide"
+                class="p-3.5 rounded-xl bg-prism-card hover:bg-slate-800 text-slate-200 border border-prism-border transition cursor-pointer">
+                <i class="fa-solid fa-backward-step"></i>
+              </button>
+              <button id="playPauseBtn" type="button"
+                class="px-5 py-3.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-semibold text-sm shadow-lg shadow-indigo-600/25 flex items-center gap-2 transition cursor-pointer">
+                <i id="playPauseIcon" class="fa-solid fa-pause"></i>
+                <span id="playPauseText">Playing</span>
+              </button>
+              <button id="nextBtn" type="button" title="Next Slide"
+                class="p-3.5 rounded-xl bg-prism-card hover:bg-slate-800 text-slate-200 border border-prism-border transition cursor-pointer">
+                <i class="fa-solid fa-forward-step"></i>
+              </button>
+            </div>
+
+            <div class="flex items-center gap-2">
+              <button id="shuffleBtn" type="button"
+                class="px-3.5 py-3 rounded-xl bg-prism-card hover:bg-slate-800 text-slate-300 text-xs font-medium border border-prism-border flex items-center gap-2 transition cursor-pointer">
+                <i class="fa-solid fa-shuffle"></i>
+                <span>Shuffle</span>
+              </button>
+              <button id="loopBtn" type="button"
+                class="px-3.5 py-3 rounded-xl bg-indigo-600/20 text-indigo-300 text-xs font-medium border border-indigo-500/40 flex items-center gap-2 transition cursor-pointer">
+                <i class="fa-solid fa-repeat"></i>
+                <span>Infinite Loop</span>
+              </button>
+            </div>
+          </div>
+        </section>
+
+        <!-- Aspect Ratio (9:16 & 16:9) + Style Settings -->
+        <section class="bg-prism-panel border border-prism-border rounded-2xl p-4 sm:p-5 shadow-xl space-y-5">
+          <div class="flex items-center justify-between">
+            <h2 class="text-sm font-bold text-white flex items-center gap-2">
+              <i class="fa-solid fa-crop-simple text-indigo-400"></i>
+              <span>Aspect Ratio &amp; Visual Style</span>
+            </h2>
+            <span class="text-[11px] text-slate-400">Updates Prism live</span>
+          </div>
+
+          <!-- 9:16 vs 16:9 vs Fill Source -->
+          <div class="grid grid-cols-3 gap-2.5">
+            <button type="button" data-aspect="9:16"
+              class="aspect-option p-3 rounded-xl border text-left transition cursor-pointer flex flex-col gap-1">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-bold">9:16</span>
+                <i class="fa-solid fa-mobile-screen text-xs opacity-80"></i>
+              </div>
+              <span class="text-[11px] opacity-75">Vertical Mobile</span>
+            </button>
+
+            <button type="button" data-aspect="16:9"
+              class="aspect-option p-3 rounded-xl border text-left transition cursor-pointer flex flex-col gap-1">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-bold">16:9</span>
+                <i class="fa-solid fa-tv text-xs opacity-80"></i>
+              </div>
+              <span class="text-[11px] opacity-75">Landscape HD</span>
+            </button>
+
+            <button type="button" data-aspect="fill"
+              class="aspect-option p-3 rounded-xl border text-left transition cursor-pointer flex flex-col gap-1">
+              <div class="flex items-center justify-between">
+                <span class="text-xs font-bold">Fill Box</span>
+                <i class="fa-solid fa-expand text-xs opacity-80"></i>
+              </div>
+              <span class="text-[11px] opacity-75">100% Overlay</span>
+            </button>
+          </div>
+
+          <!-- Image Scaling & Transition -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label for="fitModeSelect" class="block text-xs font-medium text-slate-400 mb-1.5">Image Scaling</label>
+              <select id="fitModeSelect"
+                class="w-full px-3 py-2.5 rounded-xl bg-prism-card border border-prism-border text-xs text-slate-100 focus:outline-none focus:border-indigo-500">
+                <option value="cover">Fill Frame (Crop to Cover)</option>
+                <option value="contain-blur">Fit Whole Image + Ambient Blur</option>
+                <option value="contain-transparent">Fit Whole Image (Transparent Bars)</option>
+              </select>
+            </div>
+
+            <div>
+              <label for="transitionSelect" class="block text-xs font-medium text-slate-400 mb-1.5">Slide Transition</label>
+              <select id="transitionSelect"
+                class="w-full px-3 py-2.5 rounded-xl bg-prism-card border border-prism-border text-xs text-slate-100 focus:outline-none focus:border-indigo-500">
+                <option value="fade">Smooth Crossfade</option>
+                <option value="zoom">Ken Burns Slow Zoom</option>
+                <option value="slide">Horizontal Glide</option>
+                <option value="blur">Cinematic Blur Dissolve</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Duration & Transition Speed Sliders -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <div class="flex justify-between text-xs mb-1.5">
+                <span class="text-slate-400 font-medium">Slide Duration</span>
+                <span id="durationValueLabel" class="text-indigo-400 font-bold">5.0s</span>
+              </div>
+              <input id="durationSlider" type="range" min="1" max="60" step="0.5" value="5"
+                class="w-full accent-indigo-500 cursor-pointer" />
+            </div>
+
+            <div>
+              <div class="flex justify-between text-xs mb-1.5">
+                <span class="text-slate-400 font-medium">Transition Speed</span>
+                <span id="transSpeedLabel" class="text-cyan-400 font-bold">0.8s</span>
+              </div>
+              <input id="transSpeedSlider" type="range" min="0.2" max="2.5" step="0.1" value="0.8"
+                class="w-full accent-cyan-400 cursor-pointer" />
+            </div>
+          </div>
+
+          <!-- Frame Styling & Mobile Sync Optimization -->
+          <div class="pt-3 border-t border-prism-border flex flex-wrap items-center justify-between gap-3">
+            <label class="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+              <input id="roundedCornersToggle" type="checkbox" checked class="rounded accent-indigo-500 w-4 h-4" />
+              <span>Rounded Corners</span>
+            </label>
+
+            <label class="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+              <input id="frameShadowToggle" type="checkbox" checked class="rounded accent-indigo-500 w-4 h-4" />
+              <span>Drop Shadow</span>
+            </label>
+
+            <label class="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+              <input id="borderGlowToggle" type="checkbox" class="rounded accent-indigo-500 w-4 h-4" />
+              <span>Accent Border</span>
+            </label>
+
+            <label class="inline-flex items-center gap-2 text-xs text-cyan-300 cursor-pointer" title="Optimizes large phone photos to 1280px WebP/JPEG for ultra-fast transfer to Prism Live Studio">
+              <input id="mobileOptimizeToggle" type="checkbox" checked class="rounded accent-cyan-400 w-4 h-4" />
+              <span>Fast Mobile Sync (HD)</span>
+            </label>
+          </div>
+        </section>
+      </div>
+
+
+      <!-- RIGHT COLUMN (5 cols): Unlimited Media Queue -->
+      <div class="lg:col-span-5 flex flex-col gap-5">
+        <section class="bg-prism-panel border border-prism-border rounded-2xl p-4 sm:p-5 shadow-xl flex flex-col h-full">
+          <div class="flex items-center justify-between mb-3">
+            <div>
+              <h2 class="text-sm font-bold text-white flex items-center gap-2">
+                <i class="fa-solid fa-images text-cyan-400"></i>
+                <span>Unlimited Image Queue</span>
+              </h2>
+              <p class="text-[11px] text-slate-400 mt-0.5">No maximum image limit &bull; Hidden from viewers</p>
+            </div>
+            <span id="libraryCountBadge" class="px-2.5 py-1 rounded-full bg-indigo-500/15 text-indigo-300 border border-indigo-500/30 text-xs font-bold">
+              0 Images
+            </span>
+          </div>
+
+          <!-- Upload Zone -->
+          <div id="dropZone"
+            class="border-2 border-dashed border-prism-border hover:border-indigo-500/70 bg-prism-card/60 hover:bg-prism-card rounded-2xl p-5 text-center transition cursor-pointer">
+            <input id="fileInput" type="file" accept="image/*" multiple class="hidden" />
+            <div class="w-10 h-10 rounded-xl bg-indigo-500/15 text-indigo-400 flex items-center justify-center mx-auto mb-2">
+              <i class="fa-solid fa-cloud-arrow-up text-lg"></i>
+            </div>
+            <p class="text-xs font-semibold text-slate-200">Tap to pick unlimited photos or <span class="text-indigo-400 underline">drop files</span></p>
+            <p class="text-[11px] text-slate-400 mt-1">Select as many photos from your phone gallery as you want</p>
+          </div>
+
+          <!-- Add Image via URL -->
+          <form id="urlAddForm" class="mt-3 flex gap-2">
+            <input id="imageUrlInput" type="url" placeholder="Or paste image URL (https://...)"
+              class="flex-1 px-3 py-2.5 rounded-xl bg-prism-card border border-prism-border text-xs text-slate-100 placeholder-slate-500 focus:outline-none focus:border-indigo-500" />
+            <button type="submit"
+              class="px-3.5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold border border-prism-border transition cursor-pointer">
+              Add URL
+            </button>
+          </form>
+
+          <!-- Queue Actions -->
+          <div class="mt-4 pt-3 border-t border-prism-border flex items-center justify-between">
+            <span class="text-[11px] text-slate-400">Tap any slide to show live on Prism</span>
+            <button id="clearAllBtn" type="button"
+              class="text-xs text-rose-400 hover:text-rose-300 font-medium flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg hover:bg-rose-500/10 transition cursor-pointer">
+              <i class="fa-regular fa-trash-can"></i>
+              <span>Clear All</span>
+            </button>
+          </div>
+
+          <!-- Inline Clear Confirmation (Zero confirm() popups) -->
+          <div id="clearConfirmBanner" class="hidden mt-2 p-3 rounded-xl bg-rose-950/60 border border-rose-500/40 flex items-center justify-between gap-2">
+            <span class="text-xs text-rose-200">Remove all images?</span>
+            <div class="flex items-center gap-1.5">
+              <button id="cancelClearBtn" type="button" class="px-2.5 py-1 rounded-lg bg-slate-800 text-xs text-slate-300 cursor-pointer">Cancel</button>
+              <button id="confirmClearBtn" type="button" class="px-2.5 py-1 rounded-lg bg-rose-600 text-xs text-white font-semibold cursor-pointer">Clear All</button>
+            </div>
+          </div>
+
+          <!-- Playlist Container -->
+          <div id="playlistContainer" class="mt-3 flex-1 overflow-y-auto max-h-[440px] pr-1 space-y-2"></div>
+        </section>
+      </div>
+    </main>
+  </div>
+
+  <!-- Toast Notifications (Dock Only) -->
+  <div id="toastContainer" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <script>
+    /**
+     * Prism Live Studio Infinite Slideshow — Android & Multi-Device WebRTC Bridge
+     *
+     * Key Design Guarantees:
+     * 1. Zero Viewer UI: When ?mode=overlay is opened in Prism Live Studio (Android/iOS/PC),
+     *    only a transparent canvas and the active image are ever rendered. No counters,
+     *    no setup cards, and no buttons exist on the overlay screen.
+     * 2. No Interact Window Needed: The Control Dock runs in an external browser (e.g. Chrome on Android
+     *    or another device) and generates a deterministic PeerJS Room ID (`prism-slide-<ROOM>`).
+     *    When Prism Live Studio loads `<url>?mode=overlay&room=<ROOM>...`, it connects directly to
+     *    the Control Dock via WebRTC DataChannel (with chunked image transfer + automatic reconnect)
+     *    AND immediately hydrates any URL-based slides from the URL hash/query on frame 1.
+     * 3. Unlimited Images: Stored in IndexedDB on the Control Dock and streamed reliably to Prism.
+     */
+    (function () {
+      'use strict';
+
+      // =========================================================================
+      // 1. MODE DETECTION, ROOM CODE & INITIAL DOM VISIBILITY
+      // =========================================================================
+      const urlParams = new URLSearchParams(window.location.search);
+      const isOverlayMode = urlParams.get('mode') === 'overlay';
+      const isDockMode = !isOverlayMode;
+
+      const ROOM_STORAGE_KEY = 'prism_slideshow_room_id_v2';
+      function getOrCreateRoomCode() {
+        const paramRoom = (urlParams.get('room') || '').trim().toUpperCase();
+        if (paramRoom) return paramRoom;
+
+        try {
+          let stored = localStorage.getItem(ROOM_STORAGE_KEY);
+          if (!stored) {
+            const digits = Math.floor(1000 + Math.random() * 9000);
+            stored = `PRISM-${digits}`;
+            localStorage.setItem(ROOM_STORAGE_KEY, stored);
+          }
+          return stored;
+        } catch (e) {
+          return `PRISM-${Math.floor(1000 + Math.random() * 9000)}`;
+        }
+      }
+
+      const roomCode = getOrCreateRoomCode();
+      const overlayView = document.getElementById('overlayView');
+      const dockView = document.getElementById('dockView');
+
+      if (isOverlayMode) {
+        document.body.classList.remove('mode-dock');
+        document.body.classList.add('mode-overlay');
+        overlayView.classList.remove('hidden');
+        dockView.classList.add('hidden');
+      } else {
+        document.body.classList.remove('mode-overlay');
+        document.body.classList.add('mode-dock');
+        dockView.classList.remove('hidden');
+        overlayView.classList.add('hidden');
+      }
+
+      // =========================================================================
+      // 2. APPLICATION STATE & SETTINGS PERSISTENCE
+      // =========================================================================
+      const STATE_STORAGE_KEY = 'prism_slideshow_state_v2';
+      const defaultState = {
+        currentIndex: 0,
+        isPlaying: true,
+        shuffle: false,
+        loop: true,
+        aspectRatio: '9:16',
+        fitMode: 'cover',
+        transition: 'fade',
+        durationSec: 5,
+        transitionSec: 0.8,
+        roundedCorners: true,
+        frameShadow: true,
+        borderGlow: false,
+        mobileOptimize: true
+      };
+
+      function loadInitialState() {
+        let state = { ...defaultState };
+        if (isDockMode) {
+          try {
+            const raw = localStorage.getItem(STATE_STORAGE_KEY);
+            if (raw) state = { ...state, ...JSON.parse(raw) };
+          } catch (e) {}
+        }
+        // Apply any query/hash overrides for instant first-frame rendering in Overlay
+        const qAspect = urlParams.get('aspect');
+        if (qAspect === '9:16' || qAspect === '16:9' || qAspect === 'fill') {
+          state.aspectRatio = qAspect;
+        }
+        const qFit = urlParams.get('fit');
+        if (qFit) state.fitMode = qFit;
+        const qTrans = urlParams.get('trans');
+        if (qTrans) state.transition = qTrans;
+        const qDur = parseFloat(urlParams.get('dur'));
+        if (!Number.isNaN(qDur) && qDur >= 1) state.durationSec = qDur;
+
+        return state;
+      }
+
+      let appState = loadInitialState();
+      let slides = [];
+      let renderedSlideId = null;
+      let slideTimerId = null;
+      let progressRafId = null;
+      let slideStartTime = performance.now();
+
+      function saveDockState() {
+        if (!isDockMode) return;
+        try {
+          localStorage.setItem(STATE_STORAGE_KEY, JSON.stringify(appState));
+        } catch (e) {}
+      }
+
+      function generateSafeId(prefix = 'id') {
+        if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+          return `${prefix}_${crypto.randomUUID()}`;
+        }
+        return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
+      }
+
+      function resolveSlideSrc(slide) {
+        if (!slide) return '';
+        return slide.type === 'url' ? (slide.url || '') : (slide.dataUrl || '');
+      }
+
+      function preloadNextSlideImage() {
+        if (slides.length <= 1) return;
+        const nextIdx = (appState.currentIndex + 1) % slides.length;
+        const nextSrc = resolveSlideSrc(slides[nextIdx]);
+        if (nextSrc) {
+          const img = new Image();
+          img.src = nextSrc;
+        }
+      }
+
+      // =========================================================================
+      // 3. UNLIMITED INDEXEDDB STORAGE (DOCK PERSISTENCE)
+      // =========================================================================
+      const DB_NAME = 'PrismInfiniteSlideshowDB_v2';
+      const DB_VERSION = 1;
+      const STORE_NAME = 'slides';
+      let memoryFallbackSlides = [];
+
+      function openSlidesDB() {
+        return new Promise((resolve) => {
+          if (typeof indexedDB === 'undefined') {
+            resolve(null);
+            return;
+          }
+          try {
+            const req = indexedDB.open(DB_NAME, DB_VERSION);
+            req.onupgradeneeded = (e) => {
+              const db = e.target.result;
+              if (!db.objectStoreNames.contains(STORE_NAME)) {
+                db.createObjectStore(STORE_NAME, { keyPath: 'id' });
+              }
+            };
+            req.onsuccess = () => resolve(req.result);
+            req.onerror = () => resolve(null);
+          } catch (e) {
+            resolve(null);
+          }
+        });
+      }
+
+      async function getAllSlidesFromDB() {
+        const db = await openSlidesDB();
+        if (!db) {
+          return [...memoryFallbackSlides].sort((a, b) => (a.order || 0) - (b.order || 0));
+        }
+        return new Promise((resolve) => {
+          try {
+            const tx = db.transaction(STORE_NAME, 'readonly');
+            const store = tx.objectStore(STORE_NAME);
+            const req = store.getAll();
+            req.onsuccess = () => {
+              const list = Array.isArray(req.result) ? req.result : [];
+              list.sort((a, b) => (a.order || 0) - (b.order || 0));
+              resolve(list);
+            };
+            req.onerror = () => resolve([]);
+          } catch (e) {
+            resolve([]);
+          }
+        });
+      }
+
+      async function saveSlidesToDB(records) {
+        const db = await openSlidesDB();
+        if (!db) {
+          records.forEach((rec) => {
+            const idx = memoryFallbackSlides.findIndex((s) => s.id === rec.id);
+            if (idx >= 0) memoryFallbackSlides[idx] = rec;
+            else memoryFallbackSlides.push(rec);
+          });
+          return;
+        }
+        return new Promise((resolve) => {
+          try {
+            const tx = db.transaction(STORE_NAME, 'readwrite');
+            const store = tx.objectStore(STORE_NAME);
+            records.forEach((rec) => store.put(rec));
+            tx.oncomplete = () => resolve();
+            tx.onerror = () => resolve();
+          } catch (e) {
+            resolve();
+          }
+        });
+      }
+
+      async function deleteSlideFromDB(id) {
+        const db = await openSlidesDB();
+        if (!db) {
+          memoryFallbackSlides = memoryFallbackSlides.filter((s) => s.id !== id);
+          return;
+        }
+        return new Promise((resolve) => {
+          try {
+            const tx = db.transaction(STORE_NAME, 'readwrite');
+            tx.objectStore(STORE_NAME).delete(id);
+            tx.oncomplete = () => resolve();
+            tx.onerror = () => resolve();
+          } catch (e) {
+            resolve();
+          }
+        });
+      }
+
+      async function clearAllSlidesFromDB() {
+        const db = await openSlidesDB();
+        memoryFallbackSlides = [];
+        if (!db) return;
+        return new Promise((resolve) => {
+          try {
+            const tx = db.transaction(STORE_NAME, 'readwrite');
+            tx.objectStore(STORE_NAME).clear();
+            tx.oncomplete = () => resolve();
+            tx.onerror = () => resolve();
+          } catch (e) {
+            resolve();
+          }
+        });
+      }
+
+      // =========================================================================
+      // 4. FAST MOBILE IMAGE OPTIMIZER (RESIZES LARGE CAMERA FILES FOR WEBRTC)
+      // =========================================================================
+      function processImageFileForStorage(file, optimizeForMobile = true) {
+        return new Promise((resolve) => {
+          const reader = new FileReader();
+          reader.onload = () => {
+            const rawDataUrl = reader.result;
+            if (!optimizeForMobile || file.type === 'image/gif') {
+              resolve(rawDataUrl);
+              return;
+            }
+            const img = new Image();
+            img.onload = () => {
+              const MAX_DIM = 1440;
+              let w = img.naturalWidth || img.width;
+              let h = img.naturalHeight || img.height;
+              if (!w || !h || (w <= MAX_DIM && h <= MAX_DIM && file.size < 450 * 1024)) {
+                resolve(rawDataUrl);
+                return;
+              }
+              if (w > h && w > MAX_DIM) {
+                h = Math.round((h * MAX_DIM) / w);
+                w = MAX_DIM;
+              } else if (h >= w && h > MAX_DIM) {
+                w = Math.round((w * MAX_DIM) / h);
+                h = MAX_DIM;
+              }
+              try {
+                const canvas = document.createElement('canvas');
+                canvas.width = w;
+                canvas.height = h;
+                const ctx = canvas.getContext('2d');
+                ctx.drawImage(img, 0, 0, w, h);
+                const outputType = file.type === 'image/png' ? 'image/png' : 'image/jpeg';
+                resolve(canvas.toDataURL(outputType, 0.86));
+              } catch (e) {
+                resolve(rawDataUrl);
+              }
+            };
+            img.onerror = () => resolve(rawDataUrl);
+            img.src = rawDataUrl;
+          };
+          reader.onerror = () => resolve(null);
+          reader.readAsDataURL(file);
+        });
+      }
+
+      // =========================================================================
+      // 5. PRISM OVERLAY URL GENERATOR & HASH HYDRATION
+      // =========================================================================
+      function buildPrismOverlayUrl() {
+        const base = new URL(window.location.href);
+        base.search = '';
+        base.hash = '';
+        base.searchParams.set('mode', 'overlay');
+        base.searchParams.set('room', roomCode);
+        base.searchParams.set('aspect', appState.aspectRatio);
+        base.searchParams.set('fit', appState.fitMode);
+        base.searchParams.set('trans', appState.transition);
+        base.searchParams.set('dur', String(appState.durationSec));
+
+        // Embed any external image URLs into the hash so they render on Frame 1
+        const urlSlides = slides.filter((s) => s.type === 'url' && s.url).map((s) => s.url);
+        if (urlSlides.length > 0) {
+          try {
+            const payload = encodeURIComponent(JSON.stringify(urlSlides));
+            if (payload.length < 6000) {
+              base.hash = `urls=${payload}`;
+            }
+          } catch (e) {}
+        }
+        return base.toString();
+      }
+
+      function hydrateSlidesFromUrlHash() {
+        try {
+          const hash = window.location.hash || '';
+          if (!hash.includes('urls=')) return;
+          const raw = hash.split('urls=')[1].split('&')[0];
+          const parsed = JSON.parse(decodeURIComponent(raw));
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            slides = parsed.map((u, idx) => ({
+              id: `hash_url_${idx}`,
+              name: `Slide ${idx + 1}`,
+              order: idx + 1,
+              type: 'url',
+              url: u
+            }));
+          }
+        } catch (e) {}
+      }
+
+      // =========================================================================
+      // 6. CROSS-TAB & CROSS-DEVICE BRIDGE (BROADCASTCHANNEL + SAFE WEBRTC)
+      // =========================================================================
+      let peerInstance = null;
+      const activeOverlayConns = new Map(); // peerId -> DataConnection
+      let reconnectTimer = null;
+
+      // Same-origin cross-tab channel (works inside Canvas, blob previews & hosted tabs)
+      const LOCAL_SYNC_KEY = 'prism_local_bridge_msg_v2';
+      let localChannel = null;
+      try {
+        if (typeof BroadcastChannel !== 'undefined') {
+          localChannel = new BroadcastChannel(`prism_slide_chan_${roomCode}`);
+        }
+      } catch (e) {
+        localChannel = null;
+      }
+
+      function isWebSocketAllowedInEnvironment() {
+        try {
+          if (window.location.protocol === 'blob:' || window.location.protocol === 'data:') {
+            return false;
+          }
+          if (typeof WebSocket === 'undefined') {
+            return false;
+          }
+          return true;
+        } catch (e) {
+          return false;
+        }
+      }
+
+      function sendLocalTabMessage(payload) {
+        if (localChannel) {
+          try {
+            localChannel.postMessage(payload);
+          } catch (e) {}
+        }
+        try {
+          localStorage.setItem(LOCAL_SYNC_KEY, JSON.stringify({
+            room: roomCode,
+            ts: Date.now(),
+            nonce: Math.random(),
+            payload
+          }));
+        } catch (e) {}
+      }
+
+      const peerConfig = {
+        debug: 0,
+        config: {
+          iceServers: [
+            { urls: 'stun:stun.l.google.com:19302' },
+            { urls: 'stun:stun1.l.google.com:19302' },
+            { urls: 'stun:stun2.l.google.com:19302' },
+            { urls: 'stun:global.stun.twilio.com:3478' }
+          ]
+        }
+      };
+
+      function updateDockConnectionBadge() {
+        if (!isDockMode) return;
+        const pill = document.getElementById('connectionStatusPill');
+        const dot = document.getElementById('connectionDot');
+        const text = document.getElementById('connectionStatusText');
+        const count = activeOverlayConns.size;
+
+        if (count > 0) {
+          pill.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/40';
+          dot.className = 'w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse';
+          text.textContent = `Prism Overlay Connected (${count})`;
+        } else if (peerInstance && !peerInstance.disconnected) {
+          pill.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-cyan-500/15 text-cyan-300 border border-cyan-500/30';
+          dot.className = 'w-1.5 h-1.5 rounded-full bg-cyan-400 animate-pulse';
+          text.textContent = 'Ready — Waiting for Prism Overlay';
+        } else {
+          pill.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-indigo-500/15 text-indigo-300 border border-indigo-500/30';
+          dot.className = 'w-1.5 h-1.5 rounded-full bg-indigo-400';
+          text.textContent = isWebSocketAllowedInEnvironment()
+            ? 'Connecting Bridge...'
+            : 'Sandbox Preview Ready (Host HTML for Android)';
+        }
+      }
+
+      /**
+       * Streams the complete slide deck & settings to connected Prism Live Studio overlay(s)
+       * using 32KB chunks so large multi-image playlists never drop on mobile WebRTC.
+       */
+      async function syncFullDeckToConnection(conn) {
+        if (!conn || !conn.open) return;
+
+        // First send immediate state & empty/metadata notice
+        conn.send({
+          type: 'SYNC_INIT',
+          state: appState,
+          totalSlides: slides.length
+        });
+
+        if (slides.length === 0) {
+          conn.send({
+            type: 'SYNC_COMPLETE',
+            state: appState,
+            slideIds: []
+          });
+          return;
+        }
+
+        const CHUNK_SIZE = 32 * 1024; // 32KB per WebRTC message
+        const transferId = generateSafeId('tx');
+        const transferWrap = document.getElementById('transferStatusWrap');
+        const transferBar = document.getElementById('transferProgressBar');
+        const transferPct = document.getElementById('transferPctLabel');
+        const transferLbl = document.getElementById('transferStatusLabel');
+
+        if (isDockMode && transferWrap) {
+          transferWrap.classList.remove('hidden');
+          transferLbl.textContent = `Syncing ${slides.length} slide(s) to Prism Live Studio...`;
+          transferBar.style.width = '5%';
+          transferPct.textContent = '5%';
+        }
+
+        for (let i = 0; i < slides.length; i++) {
+          if (!conn.open) break;
+          const slide = slides[i];
+          const src = resolveSlideSrc(slide);
+          const totalChunks = Math.max(1, Math.ceil(src.length / CHUNK_SIZE));
+
+          for (let c = 0; c < totalChunks; c++) {
+            if (!conn.open) break;
+            const slice = src.slice(c * CHUNK_SIZE, (c + 1) * CHUNK_SIZE);
+            conn.send({
+              type: 'SLIDE_CHUNK',
+              transferId,
+              slideIndex: i,
+              totalSlides: slides.length,
+              slideMeta: {
+                id: slide.id,
+                name: slide.name,
+                order: slide.order,
+                type: slide.type
+              },
+              chunkIndex: c,
+              totalChunks,
+              data: slice
+            });
+
+            // Yield briefly every 6 chunks so UI & WebRTC buffer stay responsive on Android
+            if (c % 6 === 5) {
+              await new Promise((r) => setTimeout(r, 12));
+            }
+          }
+
+          if (isDockMode && transferWrap) {
+            const pct = Math.round(((i + 1) / slides.length) * 100);
+            transferBar.style.width = `${pct}%`;
+            transferPct.textContent = `${pct}%`;
+          }
+        }
+
+        if (conn.open) {
+          conn.send({
+            type: 'SYNC_COMPLETE',
+            transferId,
+            state: appState,
+            slideIds: slides.map((s) => s.id)
+          });
+        }
+
+        if (isDockMode && transferWrap) {
+          setTimeout(() => {
+            transferWrap.classList.add('hidden');
+          }, 900);
+        }
+      }
+
+      async function broadcastFullDeckToAllOverlays() {
+        // Also notify any same-browser preview tabs immediately
+        sendLocalTabMessage({
+          type: 'LOCAL_FULL_SYNC',
+          state: appState,
+          slides
+        });
+
+        for (const conn of activeOverlayConns.values()) {
+          if (conn.open) {
+            await syncFullDeckToConnection(conn);
+          }
+        }
+      }
+
+      function broadcastLightweightCommand(payload) {
+        sendLocalTabMessage(payload);
+        for (const conn of activeOverlayConns.values()) {
+          if (conn.open) {
+            try {
+              conn.send(payload);
+            } catch (e) {}
+          }
+        }
+      }
+
+      // Initialize Control Dock as the Room Host (`prism-slide-<roomCode>`)
+      function initDockPeerHost() {
+        // Listen for local preview tab sync requests
+        const handleLocalDockMsg = (msg) => {
+          if (msg && msg.type === 'REQUEST_FULL_SYNC') {
+            sendLocalTabMessage({
+              type: 'LOCAL_FULL_SYNC',
+              state: appState,
+              slides
+            });
+          }
+        };
+
+        if (localChannel) {
+          localChannel.onmessage = (e) => handleLocalDockMsg(e.data);
+        }
+        window.addEventListener('storage', (e) => {
+          if (e.key === LOCAL_SYNC_KEY && e.newValue) {
+            try {
+              const parsed = JSON.parse(e.newValue);
+              if (parsed.room === roomCode) handleLocalDockMsg(parsed.payload);
+            } catch (err) {}
+          }
+        });
+
+        if (typeof Peer === 'undefined' || !isWebSocketAllowedInEnvironment()) {
+          updateDockConnectionBadge();
+          return;
+        }
+
+        try {
+          const hostPeerId = `prism-slide-${roomCode}`;
+          peerInstance = new Peer(hostPeerId, peerConfig);
+
+          peerInstance.on('open', () => {
+            updateDockConnectionBadge();
+          });
+
+          peerInstance.on('connection', (conn) => {
+            conn.on('open', () => {
+              activeOverlayConns.set(conn.peer, conn);
+              updateDockConnectionBadge();
+              showToast('Prism Live Studio overlay connected!', 'success');
+              syncFullDeckToConnection(conn);
+            });
+
+            conn.on('data', (msg) => {
+              if (msg && msg.type === 'REQUEST_FULL_SYNC') {
+                syncFullDeckToConnection(conn);
+              }
+            });
+
+            conn.on('close', () => {
+              activeOverlayConns.delete(conn.peer);
+              updateDockConnectionBadge();
+            });
+
+            conn.on('error', () => {
+              activeOverlayConns.delete(conn.peer);
+              updateDockConnectionBadge();
+            });
+          });
+
+          peerInstance.on('disconnected', () => {
+            updateDockConnectionBadge();
+            setTimeout(() => {
+              if (peerInstance && !peerInstance.destroyed) {
+                try { peerInstance.reconnect(); } catch (e) {}
+              }
+            }, 2000);
+          });
+
+          peerInstance.on('error', () => {
+            updateDockConnectionBadge();
+          });
+        } catch (err) {
+          peerInstance = null;
+          updateDockConnectionBadge();
+        }
+      }
+
+      // Initialize Overlay as a Silent Client connecting to `prism-slide-<roomCode>`
+      function initOverlayPeerClient() {
+        const applyCommandUpdate = (nextState) => {
+          const prevFit = appState.fitMode;
+          const prevIndex = appState.currentIndex;
+          const prevPlaying = appState.isPlaying;
+          const prevDuration = appState.durationSec;
+
+          appState = { ...appState, ...nextState };
+          updateAspectLayouts();
+
+          if (prevIndex !== appState.currentIndex || prevFit !== appState.fitMode) {
+            renderActiveSlide(prevFit !== appState.fitMode);
+          }
+          if (prevPlaying !== appState.isPlaying || prevDuration !== appState.durationSec) {
+            startPlaybackTimer();
+          }
+        };
+
+        const handleLocalOverlayMsg = (msg) => {
+          if (!msg || !msg.type) return;
+          if (msg.type === 'LOCAL_FULL_SYNC') {
+            appState = { ...appState, ...msg.state };
+            slides = Array.isArray(msg.slides) ? msg.slides : [];
+            updateAspectLayouts();
+            renderActiveSlide(true);
+            startPlaybackTimer();
+          } else if (msg.type === 'COMMAND_UPDATE') {
+            applyCommandUpdate(msg.state);
+          }
+        };
+
+        if (localChannel) {
+          localChannel.onmessage = (e) => handleLocalOverlayMsg(e.data);
+        }
+        window.addEventListener('storage', (e) => {
+          if (e.key === LOCAL_SYNC_KEY && e.newValue) {
+            try {
+              const parsed = JSON.parse(e.newValue);
+              if (parsed.room === roomCode) handleLocalOverlayMsg(parsed.payload);
+            } catch (err) {}
+          }
+        });
+
+        sendLocalTabMessage({ type: 'REQUEST_FULL_SYNC' });
+
+        if (!roomCode || typeof Peer === 'undefined' || !isWebSocketAllowedInEnvironment()) return;
+
+        const targetHostId = `prism-slide-${roomCode}`;
+        let activeConn = null;
+        let assembledSlidesMap = new Map(); // transferId -> Array(totalSlides)
+
+        function connectToHost() {
+          if (!peerInstance || peerInstance.destroyed) return;
+          if (activeConn && activeConn.open) return;
+
+          try {
+            const conn = peerInstance.connect(targetHostId, { reliable: true });
+            activeConn = conn;
+
+            conn.on('open', () => {
+              conn.send({ type: 'REQUEST_FULL_SYNC' });
+            });
+
+            conn.on('data', (msg) => {
+              if (!msg || !msg.type) return;
+
+              if (msg.type === 'SYNC_INIT') {
+                appState = { ...appState, ...msg.state };
+                updateAspectLayouts();
+                if (msg.totalSlides === 0) {
+                  slides = [];
+                  renderActiveSlide(true);
+                  stopPlaybackTimer();
+                }
+              } else if (msg.type === 'SLIDE_CHUNK') {
+                const txKey = msg.transferId;
+                if (!assembledSlidesMap.has(txKey)) {
+                  assembledSlidesMap.set(txKey, new Array(msg.totalSlides));
+                }
+                const txSlides = assembledSlidesMap.get(txKey);
+                if (!txSlides[msg.slideIndex]) {
+                  txSlides[msg.slideIndex] = {
+                    ...msg.slideMeta,
+                    chunks: new Array(msg.totalChunks),
+                    receivedCount: 0
+                  };
+                }
+                const entry = txSlides[msg.slideIndex];
+                if (!entry.chunks[msg.chunkIndex]) {
+                  entry.chunks[msg.chunkIndex] = msg.data;
+                  entry.receivedCount += 1;
+                }
+              } else if (msg.type === 'SYNC_COMPLETE') {
+                appState = { ...appState, ...msg.state };
+                const txSlides = assembledSlidesMap.get(msg.transferId);
+                if (txSlides) {
+                  const rebuilt = [];
+                  for (const item of txSlides) {
+                    if (!item) continue;
+                    const fullSrc = item.chunks.join('');
+                    rebuilt.push({
+                      id: item.id,
+                      name: item.name,
+                      order: item.order,
+                      type: item.type,
+                      url: item.type === 'url' ? fullSrc : undefined,
+                      dataUrl: item.type !== 'url' ? fullSrc : undefined
+                    });
+                  }
+                  slides = rebuilt;
+                  assembledSlidesMap.delete(msg.transferId);
+                } else if (Array.isArray(msg.slideIds) && msg.slideIds.length === 0) {
+                  slides = [];
+                }
+
+                updateAspectLayouts();
+                renderActiveSlide(true);
+                startPlaybackTimer();
+              } else if (msg.type === 'COMMAND_UPDATE') {
+                applyCommandUpdate(msg.state);
+              }
+            });
+
+            conn.on('close', () => {
+              activeConn = null;
+            });
+          } catch (e) {
+            activeConn = null;
+          }
+        }
+
+        try {
+          peerInstance = new Peer(peerConfig);
+
+          peerInstance.on('open', () => {
+            connectToHost();
+            // Keep-alive auto-reconnect loop in case the user opens Control Dock after Prism
+            if (reconnectTimer) clearInterval(reconnectTimer);
+            reconnectTimer = setInterval(() => {
+              if (!activeConn || !activeConn.open) {
+                connectToHost();
+              }
+            }, 3000);
+          });
+
+          peerInstance.on('disconnected', () => {
+            setTimeout(() => {
+              if (peerInstance && !peerInstance.destroyed) {
+                try { peerInstance.reconnect(); } catch (e) {}
+              }
+            }, 2500);
+          });
+
+          peerInstance.on('error', () => {
+            // Silently retry via reconnectTimer; never show error text on viewer overlay
+          });
+        } catch (err) {
+          peerInstance = null;
+        }
+      }
+
+      // =========================================================================
+      // 7. CANVAS GEOMETRY & SLIDE TRANSITION RENDERER
+      // =========================================================================
+      function applyFrameGeometry(frameEl, containerEl, isPreview = false) {
+        if (!frameEl || !containerEl) return;
+
+        const rect = containerEl.getBoundingClientRect();
+        const availW = rect.width || window.innerWidth;
+        const availH = rect.height || window.innerHeight;
+
+        let targetW = availW;
+        let targetH = availH;
+
+        if (appState.aspectRatio === '16:9') {
+          const ratio = 16 / 9;
+          if (availW / availH > ratio) {
+            targetH = availH;
+            targetW = availH * ratio;
+          } else {
+            targetW = availW;
+            targetH = availW / ratio;
+          }
+        } else if (appState.aspectRatio === '9:16') {
+          const ratio = 9 / 16;
+          if (availW / availH > ratio) {
+            targetH = availH;
+            targetW = availH * ratio;
+          } else {
+            targetW = availW;
+            targetH = availW / ratio;
+          }
+        }
+
+        frameEl.style.width = `${Math.floor(targetW)}px`;
+        frameEl.style.height = `${Math.floor(targetH)}px`;
+
+        frameEl.style.borderRadius = appState.roundedCorners
+          ? (isPreview ? '14px' : '22px')
+          : '0px';
+
+        frameEl.style.boxShadow = appState.frameShadow
+          ? '0 24px 60px -12px rgba(0, 0, 0, 0.65)'
+          : 'none';
+
+        frameEl.style.border = appState.borderGlow
+          ? '2px solid rgba(99, 102, 241, 0.65)'
+          : 'none';
+      }
+
+      function createSlideElement(slide) {
+        const src = resolveSlideSrc(slide);
+        const wrapper = document.createElement('div');
+        wrapper.className = 'slide-layer overflow-hidden flex items-center justify-center';
+        wrapper.dataset.slideId = slide.id;
+        wrapper.style.setProperty('--trans-duration', `${Math.round(appState.transitionSec * 1000)}ms`);
+        wrapper.style.setProperty('--slide-duration', `${Math.round(appState.durationSec * 1000)}ms`);
+
+        if (appState.fitMode === 'contain-blur') {
+          const bgImg = document.createElement('img');
+          bgImg.src = src;
+          bgImg.alt = '';
+          bgImg.className = 'absolute inset-0 w-full h-full object-cover scale-110 blur-2xl opacity-55 brightness-75 pointer-events-none';
+          wrapper.appendChild(bgImg);
+        }
+
+        const img = document.createElement('img');
+        img.src = src;
+        img.alt = '';
+        img.draggable = false;
+        img.className = appState.fitMode === 'cover'
+          ? 'relative w-full h-full object-cover'
+          : 'relative w-full h-full object-contain';
+
+        if (appState.transition === 'zoom') {
+          img.classList.add('ken-burns-motion');
+        }
+
+        wrapper.appendChild(img);
+        return wrapper;
+      }
+
+      function transitionStageToSlide(stageEl, slide, instant = false) {
+        if (!stageEl) return;
+        if (!slide) {
+          stageEl.innerHTML = '';
+          return;
+        }
+
+        const transType = appState.transition || 'fade';
+        const transMs = instant ? 0 : Math.round(appState.transitionSec * 1000);
+        const existingLayers = Array.from(stageEl.querySelectorAll('.slide-layer'));
+        const newLayer = createSlideElement(slide);
+
+        if (instant || existingLayers.length === 0) {
+          stageEl.innerHTML = '';
+          stageEl.appendChild(newLayer);
+          return;
+        }
+
+        newLayer.classList.add(`trans-${transType}-enter`);
+        stageEl.appendChild(newLayer);
+        void newLayer.offsetWidth;
+
+        newLayer.classList.remove(`trans-${transType}-enter`);
+        newLayer.classList.add(`trans-${transType}-active`);
+
+        existingLayers.forEach((oldLayer) => {
+          oldLayer.classList.remove(`trans-${transType}-active`);
+          oldLayer.classList.add(`trans-${transType}-exit`);
+          setTimeout(() => {
+            if (oldLayer.parentNode === stageEl) {
+              stageEl.removeChild(oldLayer);
+            }
+          }, transMs + 80);
+        });
+      }
+
+      function renderActiveSlide(forceInstant = false) {
+        if (slides.length === 0) {
+          renderedSlideId = null;
+          if (isDockMode) {
+            transitionStageToSlide(document.getElementById('dockPreviewStage'), null, true);
+            document.getElementById('previewEmptyState').classList.remove('hidden');
+          } else {
+            transitionStageToSlide(document.getElementById('overlayStage'), null, true);
+          }
+          return;
+        }
+
+        if (isDockMode) {
+          document.getElementById('previewEmptyState').classList.add('hidden');
+        }
+
+        if (appState.currentIndex >= slides.length || appState.currentIndex < 0) {
+          appState.currentIndex = 0;
+        }
+
+        const activeSlide = slides[appState.currentIndex];
+        const isSame = renderedSlideId === activeSlide.id;
+        renderedSlideId = activeSlide.id;
+
+        if (isDockMode) {
+          transitionStageToSlide(document.getElementById('dockPreviewStage'), activeSlide, forceInstant || isSame);
+        } else {
+          transitionStageToSlide(document.getElementById('overlayStage'), activeSlide, forceInstant || isSame);
+        }
+
+        preloadNextSlideImage();
+        slideStartTime = performance.now();
+      }
+
+      // =========================================================================
+      // 8. INFINITE SLIDESHOW PLAYBACK TIMER
+      // =========================================================================
+      function advanceSlide(step = 1, triggeredByUser = false) {
+        if (slides.length === 0) return;
+
+        if (slides.length === 1) {
+          appState.currentIndex = 0;
+        } else if (appState.shuffle && step > 0) {
+          let nextIdx = appState.currentIndex;
+          while (nextIdx === appState.currentIndex) {
+            nextIdx = Math.floor(Math.random() * slides.length);
+          }
+          appState.currentIndex = nextIdx;
+        } else {
+          const rawNext = appState.currentIndex + step;
+          if (rawNext >= slides.length) {
+            if (appState.loop || triggeredByUser) {
+              appState.currentIndex = 0;
+            } else {
+              appState.isPlaying = false;
+              stopPlaybackTimer();
+              if (isDockMode) {
+                updateDockUI();
+                saveDockState();
+                broadcastLightweightCommand({ type: 'COMMAND_UPDATE', state: appState });
+              }
+              return;
+            }
+          } else if (rawNext < 0) {
+            appState.currentIndex = slides.length - 1;
+          } else {
+            appState.currentIndex = rawNext;
+          }
+        }
+
+        renderActiveSlide(false);
+
+        if (isDockMode) {
+          updateDockUI();
+          saveDockState();
+          broadcastLightweightCommand({ type: 'COMMAND_UPDATE', state: appState });
+        }
+      }
+
+      function stopPlaybackTimer() {
+        if (slideTimerId) {
+          clearInterval(slideTimerId);
+          slideTimerId = null;
+        }
+        if (progressRafId) {
+          cancelAnimationFrame(progressRafId);
+          progressRafId = null;
+        }
+      }
+
+      function startPlaybackTimer() {
+        stopPlaybackTimer();
+        if (!appState.isPlaying || slides.length === 0) {
+          if (isDockMode) {
+            const bar = document.getElementById('slideProgressBar');
+            if (bar) bar.style.width = '0%';
+          }
+          return;
+        }
+
+        slideStartTime = performance.now();
+        const intervalMs = Math.max(1000, appState.durationSec * 1000);
+
+        slideTimerId = setInterval(() => {
+          if (appState.isPlaying && slides.length > 0) {
+            advanceSlide(1, false);
+          }
+        }, intervalMs);
+
+        if (isDockMode) {
+          const bar = document.getElementById('slideProgressBar');
+          const tick = (now) => {
+            if (!appState.isPlaying || slides.length === 0) return;
+            const pct = Math.min(100, ((now - slideStartTime) / intervalMs) * 100);
+            if (bar) bar.style.width = `${pct}%`;
+            progressRafId = requestAnimationFrame(tick);
+          };
+          progressRafId = requestAnimationFrame(tick);
+        }
+      }
+
+      // =========================================================================
+      // 9. DOCK UI RENDERING & MEDIA MANAGEMENT
+      // =========================================================================
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;');
+      }
+
+      function showToast(message, type = 'info') {
+        if (!isDockMode) return;
+        const container = document.getElementById('toastContainer');
+        const toast = document.createElement('div');
+        const accent = type === 'success'
+          ? 'border-emerald-500/40 bg-emerald-950/95 text-emerald-200'
+          : type === 'error'
+            ? 'border-rose-500/40 bg-rose-950/95 text-rose-200'
+            : 'border-indigo-500/40 bg-slate-900/95 text-slate-100';
+
+        toast.className = `pointer-events-auto px-4 py-2.5 rounded-xl border ${accent} shadow-2xl text-xs font-medium flex items-center gap-2 backdrop-blur-md transition-all duration-300`;
+        toast.innerHTML = `<i class="fa-solid ${type === 'success' ? 'fa-circle-check text-emerald-400' : type === 'error' ? 'fa-circle-exclamation text-rose-400' : 'fa-circle-info text-indigo-400'}"></i><span>${escapeHtml(message)}</span>`;
+        container.appendChild(toast);
+
+        setTimeout(() => {
+          toast.style.opacity = '0';
+          toast.style.transform = 'translateY(8px)';
+          setTimeout(() => toast.remove(), 300);
+        }, 3000);
+      }
+
+      function copyTextSafely(text) {
+        const el = document.createElement('textarea');
+        el.value = text;
+        el.style.position = 'fixed';
+        el.style.opacity = '0';
+        document.body.appendChild(el);
+        el.select();
+        let ok = false;
+        try {
+          ok = document.execCommand('copy');
+        } catch (e) {
+          ok = false;
+        }
+        document.body.removeChild(el);
+        return ok;
+      }
+
+      function updateAspectLayouts() {
+        if (isDockMode) {
+          const frame = document.getElementById('dockPreviewFrame');
+          applyFrameGeometry(frame, frame ? frame.parentElement : null, true);
+        } else {
+          applyFrameGeometry(document.getElementById('overlayFrame'), overlayView, false);
+        }
+      }
+
+      function updateDockUI() {
+        if (!isDockMode) return;
+
+        document.getElementById('roomCodeDisplay').textContent = roomCode;
+        const total = slides.length;
+        document.getElementById('dockCurrentNum').textContent = total === 0 ? 0 : appState.currentIndex + 1;
+        document.getElementById('dockTotalNum').textContent = total;
+        document.getElementById('libraryCountBadge').textContent = `${total} ${total === 1 ? 'Image' : 'Images'}`;
+
+        const playIcon = document.getElementById('playPauseIcon');
+        const playText = document.getElementById('playPauseText');
+        const playBtn = document.getElementById('playPauseBtn');
+        if (appState.isPlaying) {
+          playIcon.className = 'fa-solid fa-pause';
+          playText.textContent = 'Playing';
+          playBtn.classList.remove('bg-emerald-600', 'hover:bg-emerald-500');
+          playBtn.classList.add('bg-indigo-600', 'hover:bg-indigo-500');
+        } else {
+          playIcon.className = 'fa-solid fa-play';
+          playText.textContent = 'Paused';
+          playBtn.classList.remove('bg-indigo-600', 'hover:bg-indigo-500');
+          playBtn.classList.add('bg-emerald-600', 'hover:bg-emerald-500');
+        }
+
+        document.getElementById('shuffleBtn').className = appState.shuffle
+          ? 'px-3.5 py-3 rounded-xl bg-cyan-500/20 text-cyan-300 text-xs font-medium border border-cyan-500/40 flex items-center gap-2 transition cursor-pointer'
+          : 'px-3.5 py-3 rounded-xl bg-prism-card hover:bg-slate-800 text-slate-300 text-xs font-medium border border-prism-border flex items-center gap-2 transition cursor-pointer';
+
+        document.getElementById('loopBtn').className = appState.loop
+          ? 'px-3.5 py-3 rounded-xl bg-indigo-600/20 text-indigo-300 text-xs font-medium border border-indigo-500/40 flex items-center gap-2 transition cursor-pointer'
+          : 'px-3.5 py-3 rounded-xl bg-prism-card hover:bg-slate-800 text-slate-300 text-xs font-medium border border-prism-border flex items-center gap-2 transition cursor-pointer';
+
+        document.getElementById('aspectBadge').textContent = appState.aspectRatio === '9:16'
+          ? '9:16 Vertical'
+          : appState.aspectRatio === '16:9'
+            ? '16:9 Landscape'
+            : 'Fill Box';
+
+        document.querySelectorAll('.aspect-option').forEach((btn) => {
+          btn.className = btn.dataset.aspect === appState.aspectRatio
+            ? 'aspect-option p-3 rounded-xl border border-indigo-500 bg-indigo-600/20 text-white text-left transition cursor-pointer flex flex-col gap-1 shadow-md shadow-indigo-500/10'
+            : 'aspect-option p-3 rounded-xl border border-prism-border bg-prism-card hover:bg-slate-800 text-slate-300 text-left transition cursor-pointer flex flex-col gap-1';
+        });
+
+        document.getElementById('fitModeSelect').value = appState.fitMode;
+        document.getElementById('transitionSelect').value = appState.transition;
+        document.getElementById('durationSlider').value = appState.durationSec;
+        document.getElementById('durationValueLabel').textContent = `${Number(appState.durationSec).toFixed(1)}s`;
+        document.getElementById('transSpeedSlider').value = appState.transitionSec;
+        document.getElementById('transSpeedLabel').textContent = `${Number(appState.transitionSec).toFixed(1)}s`;
+
+        document.getElementById('roundedCornersToggle').checked = appState.roundedCorners;
+        document.getElementById('frameShadowToggle').checked = appState.frameShadow;
+        document.getElementById('borderGlowToggle').checked = appState.borderGlow;
+        document.getElementById('mobileOptimizeToggle').checked = appState.mobileOptimize;
+
+        updateAspectLayouts();
+        renderPlaylistCards();
+      }
+
+      function renderPlaylistCards() {
+        if (!isDockMode) return;
+        const container = document.getElementById('playlistContainer');
+        container.innerHTML = '';
+
+        if (slides.length === 0) {
+          container.innerHTML = `
+            <div class="text-center py-10 px-4 text-slate-500 text-xs">
+              Queue is empty. Tap above to add unlimited images from your gallery or web URLs.
+            </div>
+          `;
+          return;
+        }
+
+        slides.forEach((slide, index) => {
+          const isActive = index === appState.currentIndex;
+          const src = resolveSlideSrc(slide);
+
+          const card = document.createElement('div');
+          card.className = `flex items-center gap-3 p-2 rounded-xl border transition ${
+            isActive
+              ? 'bg-indigo-600/15 border-indigo-500/60 shadow-sm'
+              : 'bg-prism-card/70 hover:bg-prism-card border-prism-border'
+          }`;
+
+          card.innerHTML = `
+            <button type="button" data-action="jump" data-index="${index}"
+              class="relative w-14 h-10 rounded-lg overflow-hidden bg-slate-900 flex-shrink-0 border border-white/10 cursor-pointer">
+              <img src="${src}" alt="" class="w-full h-full object-cover" loading="lazy" />
+              ${isActive ? '<span class="absolute inset-0 bg-indigo-500/20 ring-2 ring-inset ring-indigo-400"></span>' : ''}
+            </button>
+
+            <div data-action="jump" data-index="${index}" class="flex-1 min-w-0 cursor-pointer">
+              <div class="flex items-center gap-1.5">
+                <span class="text-[11px] font-bold ${isActive ? 'text-indigo-400' : 'text-slate-400'}">#${index + 1}</span>
+                <p class="text-xs font-medium text-slate-200 truncate">${escapeHtml(slide.name || 'Slide')}</p>
+              </div>
+              <p class="text-[10px] text-slate-400 mt-0.5">
+                ${isActive ? '<span class="text-emerald-400 font-semibold">● Live on Overlay</span>' : 'Tap to show now'}
+              </p>
+            </div>
+
+            <div class="flex items-center gap-1">
+              <button type="button" data-action="up" data-index="${index}" title="Move Up" ${index === 0 ? 'disabled' : ''}
+                class="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-700/70 disabled:opacity-25 cursor-pointer">
+                <i class="fa-solid fa-chevron-up text-[11px]"></i>
+              </button>
+              <button type="button" data-action="down" data-index="${index}" title="Move Down" ${index === slides.length - 1 ? 'disabled' : ''}
+                class="p-2 rounded-lg text-slate-400 hover:text-white hover:bg-slate-700/70 disabled:opacity-25 cursor-pointer">
+                <i class="fa-solid fa-chevron-down text-[11px]"></i>
+              </button>
+              <button type="button" data-action="delete" data-id="${slide.id}" title="Remove"
+                class="p-2 rounded-lg text-slate-400 hover:text-rose-400 hover:bg-rose-500/15 cursor-pointer">
+                <i class="fa-solid fa-xmark text-xs"></i>
+              </button>
+            </div>
+          `;
+
+          container.appendChild(card);
+        });
+      }
+
+      async function addFilesToSlideshow(fileList) {
+        const files = Array.from(fileList || []).filter((f) => f.type.startsWith('image/'));
+        if (files.length === 0) {
+          showToast('Please select valid image files.', 'error');
+          return;
+        }
+
+        showToast(`Preparing ${files.length} image(s)...`, 'info');
+        let maxOrder = slides.reduce((max, s) => Math.max(max, s.order || 0), 0);
+        const newRecords = [];
+
+        for (const file of files) {
+          const dataUrl = await processImageFileForStorage(file, appState.mobileOptimize);
+          if (!dataUrl) continue;
+          maxOrder += 1;
+          newRecords.push({
+            id: generateSafeId('slide'),
+            name: file.name,
+            order: maxOrder,
+            type: 'dataUrl',
+            dataUrl
+          });
+        }
+
+        if (newRecords.length > 0) {
+          await saveSlidesToDB(newRecords);
+          slides = await getAllSlidesFromDB();
+          renderActiveSlide(true);
+          updateDockUI();
+          startPlaybackTimer();
+          showToast(`Added ${newRecords.length} image(s)!`, 'success');
+          await broadcastFullDeckToAllOverlays();
+        }
+      }
+
+      async function addImageUrlToSlideshow(url) {
+        const trimmed = (url || '').trim();
+        if (!trimmed) return;
+
+        let name = 'Web Image';
+        try {
+          const parsed = new URL(trimmed);
+          const seg = parsed.pathname.split('/').filter(Boolean).pop();
+          if (seg) name = decodeURIComponent(seg).slice(0, 40);
+        } catch (e) {
+          showToast('Please enter a valid https:// image URL.', 'error');
+          return;
+        }
+
+        const maxOrder = slides.reduce((max, s) => Math.max(max, s.order || 0), 0) + 1;
+        const record = {
+          id: generateSafeId('url'),
+          name,
+          order: maxOrder,
+          type: 'url',
+          url: trimmed
+        };
+
+        await saveSlidesToDB([record]);
+        slides = await getAllSlidesFromDB();
+        renderActiveSlide(true);
+        updateDockUI();
+        startPlaybackTimer();
+        showToast('Image URL added!', 'success');
+        await broadcastFullDeckToAllOverlays();
+      }
+
+      async function swapSlideOrder(indexA, indexB) {
+        if (indexA < 0 || indexB < 0 || indexA >= slides.length || indexB >= slides.length) return;
+        const itemA = slides[indexA];
+        const itemB = slides[indexB];
+        const tmp = itemA.order;
+        itemA.order = itemB.order;
+        itemB.order = tmp;
+
+        if (appState.currentIndex === indexA) appState.currentIndex = indexB;
+        else if (appState.currentIndex === indexB) appState.currentIndex = indexA;
+
+        await saveSlidesToDB([itemA, itemB]);
+        slides = await getAllSlidesFromDB();
+        updateDockUI();
+        saveDockState();
+        await broadcastFullDeckToAllOverlays();
+      }
+
+      async function removeSlideById(id) {
+        const idx = slides.findIndex((s) => s.id === id);
+        if (idx === -1) return;
+
+        await deleteSlideFromDB(id);
+        slides = await getAllSlidesFromDB();
+        if (appState.currentIndex >= slides.length) {
+          appState.currentIndex = Math.max(0, slides.length - 1);
+        }
+        renderActiveSlide(true);
+        updateDockUI();
+        startPlaybackTimer();
+        saveDockState();
+        showToast('Removed image');
+        await broadcastFullDeckToAllOverlays();
+      }
+
+      // =========================================================================
+      // 10. EVENT LISTENERS (DOCK MODE)
+      // =========================================================================
+      function bindDockEvents() {
+        document.getElementById('copyPrismUrlBtn').addEventListener('click', () => {
+          const overlayUrl = buildPrismOverlayUrl();
+          if (copyTextSafely(overlayUrl)) {
+            showToast('Prism Overlay URL copied! Paste into Prism Live Studio.', 'success');
+          } else {
+            showToast('Could not copy automatically. Copy the page URL + ?mode=overlay&room=' + roomCode, 'error');
+          }
+        });
+
+        document.getElementById('openPreviewTabBtn').addEventListener('click', () => {
+          window.open(buildPrismOverlayUrl(), 'PrismOverlayPreviewTab');
+        });
+
+        document.getElementById('forceSyncNowBtn').addEventListener('click', async () => {
+          if (activeOverlayConns.size === 0) {
+            showToast('No Prism Overlay connected yet. Paste the Overlay URL into Prism first!', 'info');
+            return;
+          }
+          await broadcastFullDeckToAllOverlays();
+          showToast('Synced all slides to Prism Live Studio!', 'success');
+        });
+
+        // Transport
+        document.getElementById('playPauseBtn').addEventListener('click', () => {
+          appState.isPlaying = !appState.isPlaying;
+          startPlaybackTimer();
+          updateDockUI();
+          saveDockState();
+          broadcastLightweightCommand({ type: 'COMMAND_UPDATE', state: appState });
+        });
+
+        document.getElementById('prevBtn').addEventListener('click', () => {
+          advanceSlide(-1, true);
+          startPlaybackTimer();
+        });
+
+        document.getElementById('nextBtn').addEventListener('click', () => {
+          advanceSlide(1, true);
+          startPlaybackTimer();
+        });
+
+        document.getElementById('shuffleBtn').addEventListener('click', () => {
+          appState.shuffle = !appState.shuffle;
+          updateDockUI();
+          saveDockState();
+          broadcastLightweightCommand({ type: 'COMMAND_UPDATE', state: appState });
+        });
+
+        document.getElementById('loopBtn').addEventListener('click', () => {
+          appState.loop = !appState.loop;
+          updateDockUI();
+          saveDockState();
+          broadcastLightweightCommand({ type: 'COMMAND_UPDATE', state: appState });
+        });
+
+        // Aspect Ratio (9:16 / 16:9 / Fill)
+        document.querySelectorAll('.aspect-option').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            appState.aspectRatio = btn.dataset.aspect;
+            updateDockUI();
+            saveDockState();
+            broadcastLightweightCommand({ type: 'COMMAND_UPDATE', state: appState });
+          });
+        });
+
+        // Scaling & Transition
+        document.getElementById('fitModeSelect').addEventListener('change', (e) => {
+          appState.fitMode = e.target.value;
+          renderActiveSlide(true);
+          saveDockState();
+          broadcastLightweightCommand({ type: 'COMMAND_UPDATE', state: appState });
+        });
+
+        document.getElementById('transitionSelect').addEventListener('change', (e) => {
+          appState.transition = e.target.value;
+          renderActiveSlide(true);
+          saveDockState();
+          broadcastLightweightCommand({ type: 'COMMAND_UPDATE', state: appState });
+        });
+
+        // Sliders
+        document.getElementById('durationSlider').addEventListener('input', (e) => {
+          appState.durationSec = parseFloat(e.target.value);
+          document.getElementById('durationValueLabel').textContent = `${appState.durationSec.toFixed(1)}s`;
+        });
+        document.getElementById('durationSlider').addEventListener('change', (e) => {
+          appState.durationSec = parseFloat(e.target.value);
+          startPlaybackTimer();
+          saveDockState();
+          broadcastLightweightCommand({ type: 'COMMAND_UPDATE', state: appState });
+        });
+
+        document.getElementById('transSpeedSlider').addEventListener('input', (e) => {
+          appState.transitionSec = parseFloat(e.target.value);
+          document.getElementById('transSpeedLabel').textContent = `${appState.transitionSec.toFixed(1)}s`;
+        });
+        document.getElementById('transSpeedSlider').addEventListener('change', (e) => {
+          appState.transitionSec = parseFloat(e.target.value);
+          saveDockState();
+          broadcastLightweightCommand({ type: 'COMMAND_UPDATE', state: appState });
+        });
+
+        // Style Toggles
+        document.getElementById('roundedCornersToggle').addEventListener('change', (e) => {
+          appState.roundedCorners = e.target.checked;
+          updateAspectLayouts();
+          saveDockState();
+          broadcastLightweightCommand({ type: 'COMMAND_UPDATE', state: appState });
+        });
+
+        document.getElementById('frameShadowToggle').addEventListener('change', (e) => {
+          appState.frameShadow = e.target.checked;
+          updateAspectLayouts();
+          saveDockState();
+          broadcastLightweightCommand({ type: 'COMMAND_UPDATE', state: appState });
+        });
+
+        document.getElementById('borderGlowToggle').addEventListener('change', (e) => {
+          appState.borderGlow = e.target.checked;
+          updateAspectLayouts();
+          saveDockState();
+          broadcastLightweightCommand({ type: 'COMMAND_UPDATE', state: appState });
+        });
+
+        document.getElementById('mobileOptimizeToggle').addEventListener('change', (e) => {
+          appState.mobileOptimize = e.target.checked;
+          saveDockState();
+        });
+
+        // File Drop & Picker
+        const dropZone = document.getElementById('dropZone');
+        const fileInput = document.getElementById('fileInput');
+
+        dropZone.addEventListener('click', () => fileInput.click());
+        fileInput.addEventListener('change', (e) => {
+          if (e.target.files?.length) {
+            addFilesToSlideshow(e.target.files);
+            fileInput.value = '';
+          }
+        });
+
+        ['dragenter', 'dragover'].forEach((evt) => {
+          dropZone.addEventListener(evt, (e) => {
+            e.preventDefault();
+            dropZone.classList.add('border-indigo-500', 'bg-indigo-500/10');
+          });
+        });
+        ['dragleave', 'drop'].forEach((evt) => {
+          dropZone.addEventListener(evt, (e) => {
+            e.preventDefault();
+            dropZone.classList.remove('border-indigo-500', 'bg-indigo-500/10');
+          });
+        });
+        dropZone.addEventListener('drop', (e) => {
+          if (e.dataTransfer?.files?.length) {
+            addFilesToSlideshow(e.dataTransfer.files);
+          }
+        });
+
+        // URL Form
+        document.getElementById('urlAddForm').addEventListener('submit', (e) => {
+          e.preventDefault();
+          const input = document.getElementById('imageUrlInput');
+          addImageUrlToSlideshow(input.value);
+          input.value = '';
+        });
+
+        // Playlist Actions
+        document.getElementById('playlistContainer').addEventListener('click', (e) => {
+          const btn = e.target.closest('[data-action]');
+          if (!btn) return;
+          const action = btn.dataset.action;
+
+          if (action === 'jump') {
+            const idx = parseInt(btn.dataset.index, 10);
+            if (!Number.isNaN(idx) && idx >= 0 && idx < slides.length) {
+              appState.currentIndex = idx;
+              renderActiveSlide(false);
+              updateDockUI();
+              startPlaybackTimer();
+              saveDockState();
+              broadcastLightweightCommand({ type: 'COMMAND_UPDATE', state: appState });
+            }
+          } else if (action === 'up') {
+            swapSlideOrder(parseInt(btn.dataset.index, 10), parseInt(btn.dataset.index, 10) - 1);
+          } else if (action === 'down') {
+            swapSlideOrder(parseInt(btn.dataset.index, 10), parseInt(btn.dataset.index, 10) + 1);
+          } else if (action === 'delete') {
+            removeSlideById(btn.dataset.id);
+          }
+        });
+
+        // Clear All Confirmation
+        const clearBanner = document.getElementById('clearConfirmBanner');
+        document.getElementById('clearAllBtn').addEventListener('click', () => {
+          if (slides.length > 0) clearBanner.classList.remove('hidden');
+        });
+        document.getElementById('cancelClearBtn').addEventListener('click', () => {
+          clearBanner.classList.add('hidden');
+        });
+        document.getElementById('confirmClearBtn').addEventListener('click', async () => {
+          clearBanner.classList.add('hidden');
+          await clearAllSlidesFromDB();
+          slides = [];
+          appState.currentIndex = 0;
+          renderActiveSlide(true);
+          updateDockUI();
+          startPlaybackTimer();
+          saveDockState();
+          showToast('Cleared all images');
+          await broadcastFullDeckToAllOverlays();
+        });
+      }
+
+      // =========================================================================
+      // 11. BOOTSTRAP
+      // =========================================================================
+      window.addEventListener('resize', updateAspectLayouts);
+
+      window.addEventListener('DOMContentLoaded', async () => {
+        if (isDockMode) {
+          bindDockEvents();
+          slides = await getAllSlidesFromDB();
+          updateAspectLayouts();
+          renderActiveSlide(true);
+          updateDockUI();
+          startPlaybackTimer();
+          initDockPeerHost();
+        } else {
+          hydrateSlidesFromUrlHash();
+          updateAspectLayouts();
+          renderActiveSlide(true);
+          startPlaybackTimer();
+          initOverlayPeerClient();
+        }
+      });
+    })();
+  </script>
+</body>
+</html>
